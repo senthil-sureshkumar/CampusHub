@@ -207,6 +207,11 @@ export default function FacultyLogin() {
                     </Button>
                   </motion.div>
                 </CardFooter>
+              {import.meta.env.DEV && (
+                <p className="mx-6 mb-6 mt-2 rounded-md border border-dashed bg-muted/40 px-3 py-2 text-center text-xs text-muted-foreground">
+                  Demo account: <code className="font-mono">faculty.csc@campushub.local</code> / <code className="font-mono">Faculty@12345</code>
+                </p>
+              )}
               </motion.form>
             </Card>
           </motion.div>

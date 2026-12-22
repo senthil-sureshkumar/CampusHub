@@ -41,9 +41,20 @@ interface DonutCardProps {
   trackColor: string;
   shouldStart: boolean;
   prefix?: string;
+  /** Abbreviate large numbers (1.6L, 2.4Cr) so they fit inside the ring. */
+  compact?: boolean;
 }
 
-const DonutCard = ({ label, value, max, color, trackColor, shouldStart, prefix = "" }: DonutCardProps) => {
+/** Indian-style abbreviation: 1,60,000 -> 1.6L, 2,40,00,000 -> 2.4Cr. */
+const compactNumber = (n: number) => {
+  const fmt = (v: number, s: string) => `${Number(v.toFixed(1))}${s}`;
+  if (n >= 1e7) return fmt(n / 1e7, "Cr");
+  if (n >= 1e5) return fmt(n / 1e5, "L");
+  if (n >= 1e4) return fmt(n / 1e3, "K");
+  return n.toLocaleString("en-IN");
+};
+
+const DonutCard = ({ label, value, max, color, trackColor, shouldStart, prefix = "", compact = false }: DonutCardProps) => {
   const count = useCountUp(value, 1200, shouldStart);
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
@@ -74,7 +85,7 @@ const DonutCard = ({ label, value, max, color, trackColor, shouldStart, prefix =
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="text-[10px] sm:text-3xl font-bold text-foreground truncate px-1">
-            {prefix}{count.toLocaleString('en-IN')}
+            {prefix}{compact ? compactNumber(count) : count.toLocaleString('en-IN')}
           </span>
         </div>
       </div>
@@ -245,6 +256,7 @@ export default function Dashboard() {
               trackColor="#ffe4e6"
               shouldStart={started}
               prefix="₹"
+              compact
             />
           </div>
         </CardContent>
@@ -268,9 +280,9 @@ export default function Dashboard() {
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="w-[20px] sm:w-[80px] text-center font-bold px-0.5 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12">Rank</TableHead>
                     <TableHead className="font-bold px-1 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12">Society Name</TableHead>
-                    <TableHead className="text-center font-bold px-0.5 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12 leading-[1.1] w-[35px] sm:w-auto">Events<br className="sm:hidden"/>Conducted</TableHead>
+                    <TableHead className="text-center font-bold px-0.5 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12 leading-[1.1] w-[35px] sm:w-auto">Events{" "}<br className="sm:hidden"/>Conducted</TableHead>
                     <TableHead className="text-center font-bold px-0.5 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12 w-[40px] sm:w-auto">Achievements</TableHead>
-                    <TableHead className="text-right font-bold px-1 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12 leading-[1.1] w-[45px] sm:w-auto">Received<br className="sm:hidden"/>Amount</TableHead>
+                    <TableHead className="text-right font-bold px-1 sm:px-4 text-[7px] sm:text-sm h-6 sm:h-12 leading-[1.1] w-[45px] sm:w-auto">Received{" "}<br className="sm:hidden"/>Amount</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
