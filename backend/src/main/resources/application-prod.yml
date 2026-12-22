@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/triumph}
+    username: ${DB_USERNAME:triumph}
+    password: ${DB_PASSWORD}
+
+app:
+  seed:
+    enabled: false

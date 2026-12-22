@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: triumph-backend
+  profiles:
+    # "dev" = in-memory H2 + demo seed data. Use "prod" with PostgreSQL.
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: ${PORT:8080}
+
+app:
+  jwt:
+    # Required, at least 32 characters. The dev profile supplies a throwaway default; prod must set JWT_SECRET.
+    secret: ${JWT_SECRET}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  upload-dir: ${UPLOAD_DIR:./uploads}
