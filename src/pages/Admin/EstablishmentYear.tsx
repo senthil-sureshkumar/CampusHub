@@ -1,8 +1,9 @@
 import { SocietyLogo } from "@/components/SocietyLogo";
 import { useState } from "react";
-import { generateAcademicYears } from "@/lib/utils";
-import { type EstablishmentReport } from "@/mock/establishmentReports";
-import { useAdminDataStore } from "@/store/adminDataStore";
+import { adminReviewApi, fromEstablishmentDto, useReviewQueue } from "@/lib/adminReview";
+import { openFile } from "@/lib/files";
+import { QueueState } from "@/components/QueueState";
+import type { EstablishmentReport } from "@/types/adminReview";
 import { mockSocieties } from "@/mock/societies";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,14 +17,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "sonner";
 
 export default function EstablishmentYear() {
-  const { establishmentReports: reports, updateEstablishmentReport } = useAdminDataStore();
+  const { items: reports, loading, error, reload, decide } = useReviewQueue(adminReviewApi.establishment, fromEstablishmentDto, "establishment");
   const [selectedReport, setSelectedReport] = useState<EstablishmentReport | null>(null);
   const [remarks, setRemarks] = useState("");
   const [societyFilter, setSocietyFilter] = useState<string>("All Societies");
   const [statusFilter, setStatusFilter] = useState<string>("All Status");
+  const yearOptions = Array.from(new Set(reports.map((r) => r.academicYear).filter(Boolean))).sort().reverse();
   const [yearFilter, setYearFilter] = useState<string>("All Years");
 
-  const pendingCount = reports.filter(r => r.status === "Not Submitted").length;
+  const pendingCount = reports.filter(r => r.status === "Pending").length;
   const verifiedCount = reports.filter(r => r.status === "Verified").length;
   const rejectedCount = reports.filter(r => r.status === "Rejected").length;
 
@@ -32,9 +34,9 @@ export default function EstablishmentYear() {
     setRemarks(report.remarks);
   };
 
-  const handleAction = (status: "Verified" | "Rejected") => {
+  const handleAction = async (status: "Verified" | "Rejected") => {
     if (selectedReport) {
-      updateEstablishmentReport(selectedReport.id, { status, remarks });
+      if (!(await decide(selectedReport.id, status, remarks))) return;
       setSelectedReport(null);
       toast.success(`Establishment report ${status.toLowerCase()} successfully!`);
     }
@@ -50,12 +52,12 @@ export default function EstablishmentYear() {
   });
 
   const exportToCSV = () => {
-    const headers = ["Society", "Academic Year", "Status", "Submitted Date", "Remarks"];
+    const headers = ["Society", "Established", "Status", "Reviewed On", "Remarks"];
     const rows = filteredReports.map(r => [
       getSociety(r.societyId)?.name || 'Unknown',
       r.academicYear,
       r.status,
-      formatDate(r.submittedDate),
+      formatDate(r.reviewedOn),
       r.remarks
     ]);
     
@@ -77,6 +79,7 @@ export default function EstablishmentYear() {
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto pb-10 w-full">
+      <QueueState loading={loading} error={error} onRetry={reload} />
       <div>
         <h1 className="text-2xl font-semibold leading-none tracking-tight flex items-center gap-3">
           <Building className="w-8 h-8 text-primary" />
@@ -138,7 +141,7 @@ export default function EstablishmentYear() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All Years" className="text-[10px] sm:text-sm">All Years</SelectItem>
-                {generateAcademicYears(4).map((year) => (
+                {yearOptions.map((year) => (
                   <SelectItem key={year} value={year} className="text-[10px] sm:text-sm">{year}</SelectItem>
                 ))}
               </SelectContent>
@@ -149,7 +152,7 @@ export default function EstablishmentYear() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All Status" className="text-[10px] sm:text-sm">All Status</SelectItem>
-                <SelectItem value="Not Submitted" className="text-[10px] sm:text-sm">Not Submitted</SelectItem>
+                <SelectItem value="Pending" className="text-[10px] sm:text-sm">Pending</SelectItem>
                 <SelectItem value="Verified" className="text-[10px] sm:text-sm">Verified</SelectItem>
                 <SelectItem value="Rejected" className="text-[10px] sm:text-sm">Rejected</SelectItem>
               </SelectContent>
@@ -167,8 +170,8 @@ export default function EstablishmentYear() {
               <TableHeader>
                 <TableRow className="bg-muted/30 hover:bg-transparent">
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 min-w-[300px] whitespace-nowrap">Society</TableHead>
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Academic Year</TableHead>
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Submitted On</TableHead>
+                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Established</TableHead>
+                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Reviewed On</TableHead>
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Status</TableHead>
                   <TableHead className="text-right px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 whitespace-nowrap">Action</TableHead>
                 </TableRow>
@@ -202,12 +205,10 @@ export default function EstablishmentYear() {
                           </Badge>
                         </div>
                       </TableCell>
-                      <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(report.submittedDate)}</TableCell>
+                      <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(report.reviewedOn)}</TableCell>
                       <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
-                        {report.status === "Not Submitted" && (
-                          <Badge className="bg-[#FFC107] hover:bg-[#FFC107] text-[#5C3A00] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">
-                            Not Submitted
-                          </Badge>
+                        {report.status === "Pending" && (
+                          <Badge className="bg-[#FFC107] hover:bg-[#FFC107] text-[#5C3A00] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">Pending</Badge>
                         )}
                         {report.status === "Verified" && (
                           <Badge className="bg-[#28A745] hover:bg-[#28A745] text-[#ffffff] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto sm:whitespace-nowrap">
@@ -222,11 +223,9 @@ export default function EstablishmentYear() {
                       </TableCell>
                       <TableCell className="text-right px-1 sm:px-4 py-2 sm:py-4">
                         <div className="flex flex-row justify-end items-center gap-1 sm:gap-2">
-                          <Button variant="ghost" size="icon" asChild className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0">
-                            <a href={report.proofUrl} download target="_blank" rel="noreferrer">
+                          <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0" disabled={!report.fileKey} onClick={() => report.fileKey && void openFile(report.fileKey, report.fileName ?? "proof", true)}>
                               <Download className="sm:w-4 sm:h-4 w-3 h-3" />
-                            </a>
-                          </Button>
+                            </Button>
                           <Button variant="ghost" size="sm" onClick={() => handleRowClick(report)} className="text-primary hover:text-primary hover:bg-primary/10 font-medium px-1 sm:px-3 h-6 sm:h-8 text-[10px] sm:text-sm shrink-0 whitespace-nowrap">
                             <span className="leading-none">Review</span> <ExternalLink className="ml-0.5 sm:ml-1.5 h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                           </Button>
@@ -261,14 +260,14 @@ export default function EstablishmentYear() {
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <p className="text-xs text-muted-foreground font-medium uppercase mb-1">Academic Year</p>
+                  <p className="text-xs text-muted-foreground font-medium uppercase mb-1">Established</p>
                   <Badge variant="secondary" className="font-medium text-sm">
                     {selectedReport.academicYear}
                   </Badge>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground font-medium uppercase mb-1">Submitted Date</p>
-                  <p className="text-sm font-medium">{formatDate(selectedReport.submittedDate)}</p>
+                  <p className="text-xs text-muted-foreground font-medium uppercase mb-1">Reviewed On</p>
+                  <p className="text-sm font-medium">{formatDate(selectedReport.reviewedOn)}</p>
                 </div>
                 <div className="col-span-2">
                   <p className="text-xs text-muted-foreground font-medium uppercase mb-1">Current Status</p>
@@ -283,22 +282,11 @@ export default function EstablishmentYear() {
 
               <div className="grid sm:grid-cols-2 gap-3 pt-2">
                 <div>
-                  <p className="text-xs text-muted-foreground font-medium uppercase mb-2">Submitted Report</p>
-                  <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" asChild>
-                    <a href={selectedReport.reportUrl} target="_blank" rel="noreferrer">
-                      <FileText className="h-4 w-4 mr-2 shrink-0" /> 
-                      <span className="truncate">View Report</span>
-                    </a>
-                  </Button>
-                </div>
-                <div>
                   <p className="text-xs text-muted-foreground font-medium uppercase mb-2">Proof Document</p>
-                  <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" asChild>
-                    <a href={selectedReport.proofUrl} target="_blank" rel="noreferrer">
+                  <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" disabled={!selectedReport.fileKey} onClick={() => selectedReport.fileKey && void openFile(selectedReport.fileKey, selectedReport.fileName ?? "proof", false)}>
                       <FileText className="h-4 w-4 mr-2 shrink-0" /> 
                       <span className="truncate">View Proof</span>
-                    </a>
-                  </Button>
+                    </Button>
                 </div>
               </div>
 
@@ -315,7 +303,7 @@ export default function EstablishmentYear() {
           )}
           
           <DialogFooter className="flex-col sm:flex-row gap-2 mt-2">
-            {selectedReport?.status === "Not Submitted" ? (
+            {selectedReport?.status === "Pending" ? (
               <>
                 <Button variant="outline" className="border-red-500 text-red-600 hover:bg-red-50 sm:w-1/2" onClick={() => handleAction("Rejected")}>
                   Reject

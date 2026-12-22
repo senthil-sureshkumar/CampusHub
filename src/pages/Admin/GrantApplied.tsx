@@ -1,7 +1,9 @@
 import { SocietyLogo } from "@/components/SocietyLogo";
 import { useState } from "react";
-import { type GrantApplication } from "@/mock/grants";
-import { useAdminDataStore } from "@/store/adminDataStore";
+import { adminReviewApi, fromAppliedGrantDto, useReviewQueue } from "@/lib/adminReview";
+import { openFile } from "@/lib/files";
+import { QueueState } from "@/components/QueueState";
+import type { GrantApplication } from "@/types/adminReview";
 import { mockSocieties } from "@/mock/societies";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,13 +17,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "sonner";
 
 export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
-  const { grants, updateGrant } = useAdminDataStore();
+  const { items: grants, loading, error, reload, decide } = useReviewQueue(() => adminReviewApi.grants("APPLIED"), fromAppliedGrantDto, "grants");
   const [selectedGrant, setSelectedGrant] = useState<GrantApplication | null>(null);
   const [remarks, setRemarks] = useState("");
   const [societyFilter, setSocietyFilter] = useState<string>("All Societies");
   const [statusFilter, setStatusFilter] = useState<string>("All Status");
 
-  const pendingCount = grants.filter(g => g.status === "Not Submitted").length;
+  const pendingCount = grants.filter(g => g.status === "Pending").length;
   const approvedCount = grants.filter(g => g.status === "Approved").length;
   const rejectedCount = grants.filter(g => g.status === "Rejected").length;
 
@@ -30,9 +32,9 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
     setRemarks(grant.remarks);
   };
 
-  const handleAction = (status: "Approved" | "Rejected") => {
+  const handleAction = async (status: "Approved" | "Rejected") => {
     if (selectedGrant) {
-      updateGrant(selectedGrant.id, { status, remarks });
+      if (!(await decide(selectedGrant.id, status, remarks))) return;
       setSelectedGrant(null);
       toast.success(`Grant ${status.toLowerCase()} successfully!`);
     }
@@ -79,6 +81,7 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto pb-10 w-full">
+      <QueueState loading={loading} error={error} onRetry={reload} />
       {!hideHeader && (
         <div>
           <h1 className="text-2xl font-semibold leading-none tracking-tight flex items-center gap-3">
@@ -94,12 +97,12 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
         <Card>
           <CardContent className="p-3 sm:p-6 text-center sm:text-left">
             <p className="text-[10px] sm:text-sm font-medium text-muted-foreground leading-tight">Total<br />applications</p>
-            <h2 className="text-sm sm:text-3xl font-bold mt-1 sm:mt-2 text-blue-600 dark:text-blue-400">0</h2>
+            <h2 className="text-sm sm:text-3xl font-bold mt-1 sm:mt-2 text-blue-600 dark:text-blue-400">{grants.length}</h2>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 sm:p-6 text-center sm:text-left">
-            <p className="text-[10px] sm:text-sm font-medium text-muted-foreground leading-tight">Not<br />Submitted</p>
+            <p className="text-[10px] sm:text-sm font-medium text-muted-foreground leading-tight">Pending<br />&nbsp;</p>
             <h2 className="text-sm sm:text-3xl font-bold mt-1 sm:mt-2 text-amber-600">{pendingCount}</h2>
           </CardContent>
         </Card>
@@ -142,7 +145,7 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="All Status" className="text-[10px] sm:text-sm">All Status</SelectItem>
-                  <SelectItem value="Not Submitted" className="text-[10px] sm:text-sm">Not Submitted</SelectItem>
+                  <SelectItem value="Pending" className="text-[10px] sm:text-sm">Pending</SelectItem>
                   <SelectItem value="Approved" className="text-[10px] sm:text-sm">Approved</SelectItem>
                   <SelectItem value="Rejected" className="text-[10px] sm:text-sm">Rejected</SelectItem>
                 </SelectContent>
@@ -196,10 +199,8 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
                       <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(grant.dateApplied)}</TableCell>
                       <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
                         <div className="flex justify-center">
-                          {grant.status === "Not Submitted" && (
-                          <Badge className="bg-[#FFC107] hover:bg-[#FFC107] text-[#5C3A00] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">
-                            Not Submitted
-                          </Badge>
+                          {grant.status === "Pending" && (
+                          <Badge className="bg-[#FFC107] hover:bg-[#FFC107] text-[#5C3A00] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">Pending</Badge>
                         )}
                         {grant.status === "Approved" && (
                           <Badge className="bg-[#28A745] hover:bg-[#28A745] text-[#ffffff] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">
@@ -215,11 +216,9 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
                       </TableCell>
                       <TableCell className="text-right px-1 sm:px-4 py-2 sm:py-4">
                         <div className="flex flex-row justify-end items-center gap-1 sm:gap-2">
-                          <Button variant="ghost" size="icon" asChild className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0">
-                            <a href={grant.proofDocumentUrl} download target="_blank" rel="noreferrer">
+                          <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0" disabled={!grant.fileKey} onClick={() => grant.fileKey && void openFile(grant.fileKey, grant.fileName ?? "proof", true)}>
                               <Download className="sm:w-4 sm:h-4 w-3 h-3" />
-                            </a>
-                          </Button>
+                            </Button>
                           <Button variant="ghost" size="sm" onClick={() => handleRowClick(grant)} className="text-primary hover:text-primary hover:bg-primary/10 font-medium px-1 sm:px-3 h-6 sm:h-8 text-[10px] sm:text-sm shrink-0 whitespace-nowrap">
                             <span className="leading-none">Review</span> <ExternalLink className="ml-0.5 sm:ml-1.5 h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                           </Button>
@@ -275,12 +274,10 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
 
               <div>
                 <p className="text-xs text-muted-foreground font-medium uppercase mb-2">Proof Document</p>
-                <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" asChild>
-                  <a href={selectedGrant.proofDocumentUrl} target="_blank" rel="noreferrer">
+                <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" disabled={!selectedGrant.fileKey} onClick={() => selectedGrant.fileKey && void openFile(selectedGrant.fileKey, selectedGrant.fileName ?? "proof", false)}>
                     <FileText className="h-4 w-4 mr-2" /> 
                     View Uploaded Document
-                  </a>
-                </Button>
+                  </Button>
               </div>
 
               <div className="pt-2">
@@ -296,7 +293,7 @@ export default function GrantApplied({ hideHeader }: { hideHeader?: boolean }) {
           )}
           
           <DialogFooter className="flex-col sm:flex-row gap-2 mt-2">
-            {selectedGrant?.status === "Not Submitted" ? (
+            {selectedGrant?.status === "Pending" ? (
               <>
                 <Button variant="outline" className="border-red-500 text-red-600 hover:bg-red-50 sm:w-1/2" onClick={() => handleAction("Rejected")}>
                   Reject Application

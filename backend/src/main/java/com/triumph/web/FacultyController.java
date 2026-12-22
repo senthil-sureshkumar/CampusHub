@@ -49,6 +49,8 @@ public class FacultyController {
         String proofKey = req.establishmentProofKey() == null || req.establishmentProofKey().isBlank()
                 ? null : req.establishmentProofKey();
         if (proofKey != null) storage.assertOwned(List.of(proofKey), society.getId());
+        boolean establishmentChanged = !java.util.Objects.equals(society.getEstablishmentYear(), req.establishmentYear())
+                || !java.util.Objects.equals(society.getEstablishmentProofKey(), proofKey);
         society.setVision(req.vision());
         society.setMission(req.mission());
         society.setSwocStrengths(req.swocStrengths());
@@ -58,6 +60,11 @@ public class FacultyController {
         society.setEstablishmentYear(req.establishmentYear());
         society.setEstablishmentProofKey(proofKey);
         society.setEstablishmentProofName(proofKey == null ? null : req.establishmentProofName());
+        if (establishmentChanged) {
+            society.setEstablishmentReviewStatus(com.triumph.domain.ReviewStatus.PENDING);
+            society.setEstablishmentReviewRemarks(null);
+            society.setEstablishmentReviewedAt(null);
+        }
         return SocietyDto.of(societies.save(society));
     }
 

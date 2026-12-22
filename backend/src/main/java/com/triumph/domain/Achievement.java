@@ -11,7 +11,7 @@ import java.time.LocalDate;
 @Table(name = "achievements")
 @Getter
 @Setter
-public class Achievement extends SocietyOwned {
+public class Achievement extends Reviewable {
 
     public enum Type { PROFESSIONAL, STUDENT }
 

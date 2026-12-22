@@ -23,7 +23,10 @@ approves or rejects each quarterly submission.
 - JWT authentication with BCrypt-hashed passwords, short-lived (15 min) access tokens and single-use, rotating refresh tokens
 - Proof files (PDF, Word, Excel, images) are uploaded to the server, type-checked by content rather than file name, and readable only by the owning club and the administrator
 - Quarterly review workflow: submit → pending → approved / rejected with comments → resubmit
+- Verification queues for achievements, grants (applied and received), establishment year, development activities and SCOPE / MAGIC team sheets. The admin sees every club in one list, opens the attached proof, and verifies or rejects with remarks. Editing a verified record sends it back for review
 - Bulk member import: the browser parses Excel, CSV, PDF and Word files, and the API saves the rows in one validated, all-or-nothing request
+- Brute-force protection: five wrong passwords lock that account out of that address for 15 minutes (`429` with `Retry-After`)
+- Uploaded files that nothing refers to any more are cleaned up automatically every night
 - Responsive UI with a dashboard, ranking table and printable PDF reports
 
 ## Screenshots
@@ -31,6 +34,14 @@ approves or rejects each quarterly submission.
 | Admin dashboard & club ranking | Quarterly review |
 |---|---|
 | ![Admin rankings](public/screenshots/admin-rankings.png) | ![Quarterly review](public/screenshots/admin-review.png) |
+
+| Achievements verification queue | Establishment year |
+|---|---|
+| ![Achievements queue](public/screenshots/admin-achievements.png) | ![Establishment year](public/screenshots/admin-establishment.png) |
+
+| SCOPE / MAGIC team sheets |
+|---|
+| ![Society progress](public/screenshots/admin-members-progress.png) |
 
 | Faculty home | Society activities |
 |---|---|
@@ -102,38 +113,35 @@ A faculty account is bound to one club, so there is no club picker on the facult
 ## Tests
 
 ```bash
-cd backend && mvn test     # 22 integration tests: auth and refresh tokens, role access, per-club isolation,
-                           # validation, file access control, pagination, quarterly review flow
-npm test                   # 56 frontend tests: API client (token refresh), stores, mappers, file helpers, pages
+cd backend && mvn test     # 32 integration tests: auth, refresh tokens, rate limiting, role access, per-club isolation,
+                           # validation, file access control, pagination, admin verification, quarterly review
+npm test                   # 67 frontend tests: API client (token refresh), stores, mappers, file helpers, pages
 npm run lint               # ESLint
 npm run build              # type-check + production build
 ```
 
 GitHub Actions runs lint, tests and builds for both halves on every push (`.github/workflows/ci.yml`).
 
-## What is connected to the API
+## Project layout
 
-| Area | Status |
-|---|---|
-| Login, JWT access + refresh tokens, logout, change password | API |
-| Vision/mission, SWOC, establishment year (with proof file) | API |
-| Activities, meetings, grants, achievements | API (optimistic UI, rolled back on error) |
-| Minutes of meeting, development activities, records | API |
-| MAGIC and SCOPE teams (with photos) | API |
-| Student and staff member lists, bulk import from a parsed file, clear all | API |
-| Proof files (activities, grants, achievements, MOM, records, team photos, quarterly reports) | API, stored on the server |
-| Quarterly reports: faculty submit, admin approve / reject | API |
-| Admin members directory, dashboard stats and club ranking | API |
-| Admin report pages (grants, achievements, establishment years, development activities, member progress) | Not connected yet: these still read the browser-only demo store |
+```
+backend/                     Spring Boot API
+  src/main/java/com/triumph/
+    domain/                  JPA entities (society-owned records, review status, users, tokens)
+    repository/              Spring Data repositories
+    security/                JWT, refresh tokens, login rate limiter, current-user helper
+    storage/                 file storage, content sniffing, orphan clean-up
+    web/                     controllers, DTOs, error handling
+  src/main/resources/db/migration/   Flyway migrations V1 to V4
+src/                         React app
+  pages/Faculty, pages/Admin, pages/Login, pages/Landing
+  store/                     Zustand stores; every change is written through to the API
+  lib/                       API client (token refresh), file helpers, admin review hook
+```
 
-## Roadmap
-- [x] API for student and staff members (with bulk import)
-- [x] API for MOM, development activities, teams and records
-- [x] File uploads (local disk or a mounted volume; swap `FileStorageService` for S3 in production)
-- [x] Faculty UI to submit quarterly reports
-- [x] DTOs, pagination, refresh tokens
-- [x] CI pipeline and frontend tests
-- [ ] Admin read endpoints so the admin report pages use real data instead of the browser demo store
-- [ ] Object storage (S3) backend and cleanup of orphaned uploads
-- [ ] Rate limiting on login
-- [ ] End-to-end browser tests in CI
+## Design notes
+
+- **One source of truth.** Everything a faculty member enters is saved through the API. The browser keeps a copy only so the UI is instant and works while the request is in flight; a failed request rolls the change back with an error message.
+- **Verification is part of the data model.** Records the admin verifies carry a status, remarks and a timestamp, and any faculty edit resets them to pending.
+- **Uploads** are stored on local disk (a Docker volume in compose) behind `FileStorageService`. Running several API instances needs shared storage, and the rate limiter's counters are per instance too.
+- **Behind a reverse proxy**, configure forwarded headers so the login limiter sees the client's address rather than the proxy's.

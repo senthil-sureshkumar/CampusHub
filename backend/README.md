@@ -36,7 +36,7 @@ Uses the `prod` profile: no seed data, schema managed by Flyway, secrets from th
 mvn test
 ```
 
-22 integration tests cover login, refresh-token rotation and reuse detection, role-based access, per-society data isolation, validation errors, file upload access control, pagination and the quarterly review flow. They run against H2 and write uploads to `target/test-uploads`.
+32 integration tests cover login, login rate limiting, refresh-token rotation and reuse detection, admin verification queues, orphan-file clean-up, role-based access, per-society data isolation, validation errors, file upload access control, pagination and the quarterly review flow. They run against H2 and write uploads to `target/test-uploads`.
 
 ## API overview
 
@@ -53,9 +53,15 @@ Send `Authorization: Bearer <access token>` from `POST /api/auth/login`. Access 
 | Quarterly | `GET /api/faculty/quarters`, `POST /api/faculty/quarters/{Q1..Q4}/submit` with `{fileName, fileKey}` | FACULTY |
 | Admin | `GET /api/admin/stats`, `/societies` (with member counts), `/societies/{id}`, `/societies/{id}/quarters` | ADMIN |
 | Admin directory | `GET /api/admin/student-members`, `/api/admin/staff-members` (grouped by society id) | ADMIN |
-| Review | `POST /api/admin/societies/{id}/quarters/{Q1..Q4}/review` | ADMIN |
+| Quarterly review | `POST /api/admin/societies/{id}/quarters/{Q1..Q4}/review` | ADMIN |
+| Verification queues | `GET /api/admin/{achievements,development-activities,establishment}`, `GET /api/admin/grants?type=APPLIED\|RECEIVED`, `GET /api/admin/member-reports?category=MAGIC_MEMBERS\|SCOPE_MEMBERS` | ADMIN |
+| Decide | `POST /api/admin/reviews/{achievements,grants,development-activities,member-reports,establishment}/{id}` with `{status: VERIFIED\|REJECTED, remarks}` | ADMIN |
 
 **Pagination.** The list endpoints return every row by default. Add `?page=0&size=20` (size 1 to 200) to page; the response body is still a plain array and the totals come in the `X-Total-Count` and `X-Total-Pages` headers.
+
+**Verification.** Achievements, grants, development activities, SCOPE/MAGIC team sheets and each club's establishment year have a review status (`PENDING`, `VERIFIED`, `REJECTED`) with remarks and a timestamp. A faculty edit puts the record back to `PENDING`.
+
+**Login protection.** After `APP_LOGIN_MAX_FAILURES` (default 5) wrong passwords for one account from one address within `APP_LOGIN_WINDOW_MINUTES` (default 15), `POST /api/auth/login` answers `429` with a `Retry-After` header. A correct login clears the count.
 
 **Configuration.** `JWT_SECRET` (required in `prod`), `JWT_EXPIRATION_MINUTES` (default 15), `JWT_REFRESH_DAYS` (default 7), `UPLOAD_DIR` (default `./uploads`; docker-compose mounts a volume at `/data/uploads`), `CORS_ALLOWED_ORIGINS`.
 
@@ -67,7 +73,8 @@ Send `Authorization: Bearer <access token>` from `POST /api/auth/login`. Access 
 - **Files:** stored under random names, with the type decided by sniffing the content (SVG, HTML and executables are refused). Downloads are scoped to the owning club or an admin and sent with `nosniff` and a sandboxing CSP. A record that references a file key is rejected unless that file belongs to the same club.
 - **Schema:** versioned with Flyway (`src/main/resources/db/migration`); Hibernate only validates.
 
-## Known gaps / next steps
-- Uploads go to local disk. For several instances, move `FileStorageService` to S3 or similar, and delete orphaned files.
-- Admin read endpoints for other clubs' activities, grants and achievements (the admin report pages still use browser demo data).
-- Rate limiting on login.
+## Operations
+
+- **File clean-up:** a nightly job (`app.upload-cleanup-cron`, default 03:30) deletes uploads that no record refers to and that are more than 24 hours old, so replaced proofs and abandoned uploads do not pile up.
+- **Scaling out:** uploads and the login limiter's counters live on the instance. Use shared storage and a shared counter store before running more than one.
+- **Reverse proxy:** set `server.forward-headers-strategy=framework` only behind a proxy you control, so the limiter sees real client addresses.

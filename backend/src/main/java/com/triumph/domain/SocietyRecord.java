@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Table(name = "society_records")
 @Getter
 @Setter
-public class SocietyRecord extends SocietyOwned {
+public class SocietyRecord extends Reviewable {
 
     public enum Category { STUDENT_DATA, STAFF_DATA, SCOPE_MEMBERS, MAGIC_MEMBERS }
 

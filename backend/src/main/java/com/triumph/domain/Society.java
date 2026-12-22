@@ -51,6 +51,16 @@ public class Society {
     @Column(name = "establishment_proof_name")
     private String establishmentProofName;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "establishment_review_status", nullable = false)
+    private ReviewStatus establishmentReviewStatus = ReviewStatus.PENDING;
+
+    @Column(name = "establishment_review_remarks", length = 1000)
+    private String establishmentReviewRemarks;
+
+    @Column(name = "establishment_reviewed_at")
+    private java.time.LocalDateTime establishmentReviewedAt;
+
     public Society(String name, String acronym, String logo) {
         this.name = name;
         this.acronym = acronym;

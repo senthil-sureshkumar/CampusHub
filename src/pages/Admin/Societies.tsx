@@ -6,18 +6,18 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { mockSocieties } from "@/mock/societies";
 import { Search, Building2 } from "lucide-react";
-import { useAdminDataStore } from "@/store/adminDataStore";
+import { adminReviewApi, fromEstablishmentDto, useReviewQueue } from "@/lib/adminReview";
 
 export default function Societies() {
   const [searchQuery, setSearchQuery] = useState("");
-  const { establishmentReports } = useAdminDataStore();
+  const { items: establishmentReports } = useReviewQueue(adminReviewApi.establishment, fromEstablishmentDto, "establishment");
 
+  const reportFor = (societyId: string) => establishmentReports.find((r) => r.societyId === societyId);
+
+  // The year only counts once the administrator has verified it.
   const getEstablishmentYear = (society: typeof mockSocieties[0]) => {
-    if (society.status !== "Completed") return "Not updated";
-    const verifiedReport = establishmentReports.find(
-      (r) => r.societyId === society.id && r.status === "Verified"
-    );
-    return verifiedReport ? verifiedReport.academicYear : "Not updated";
+    const report = reportFor(society.id);
+    return report?.status === "Verified" ? report.academicYear : "Not updated";
   };
 
   const filteredSocieties = mockSocieties.filter((society) =>
@@ -35,6 +35,10 @@ export default function Societies() {
         return <span className={`${baseClasses} bg-red-100 text-red-800 border-red-200`}>Not Started</span>;
       case "Locked":
         return <span className={`${baseClasses} bg-slate-100 text-slate-800 border-slate-200`}>Locked</span>;
+      case "Verified":
+        return <span className={`${baseClasses} bg-green-100 text-green-800 border-green-200`}>Verified</span>;
+      case "Rejected":
+        return <span className={`${baseClasses} bg-red-100 text-red-800 border-red-200`}>Rejected</span>;
       case "Not Submitted":
         return <span className={`${baseClasses} bg-red-100 dark:bg-red-950/30 text-red-800 dark:text-red-400 border border-red-200 dark:border-red-900/50`}>Not Submitted</span>;
       default:
@@ -94,7 +98,7 @@ export default function Societies() {
                         </TableCell>
                         <TableCell className="text-[10px] sm:text-sm text-muted-foreground px-1 sm:px-4 py-2 sm:py-4 text-center whitespace-nowrap">{getEstablishmentYear(society)}</TableCell>
                         <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
-                          {getStatusBadge("Not Submitted")}
+                          {getStatusBadge(reportFor(society.id)?.status ?? "Not Submitted")}
                         </TableCell>
                       </TableRow>
                     ))

@@ -96,6 +96,16 @@ public class FileStorageService {
         return new FileSystemResource(p);
     }
 
+    /** Removes a file's bytes and its metadata; a file that is already gone is not an error. */
+    public void delete(String id) {
+        try {
+            Files.deleteIfExists(path(id));
+        } catch (IOException e) {
+            return; // keep the metadata so the next cleanup run retries
+        }
+        files.deleteById(id);
+    }
+
     /** 400 unless every key refers to a file uploaded by this society. */
     public void assertOwned(Collection<String> keys, Long societyId) {
         for (String key : keys) {

@@ -1,5 +1,6 @@
 package com.triumph.web;
 
+import com.triumph.domain.Reviewable;
 import com.triumph.domain.SocietyOwned;
 import com.triumph.repository.SocietyOwnedRepository;
 import com.triumph.security.CurrentUser;
@@ -77,6 +78,8 @@ public abstract class SocietyCrudController<E extends SocietyOwned, D extends En
         E entity = find(id);
         storage.assertOwned(body.fileKeys(), currentUser.society().getId());
         body.applyTo(entity);
+        // Changed data has to be verified again.
+        if (entity instanceof Reviewable r) r.resetReview();
         return toDto(repo().save(entity));
     }
 

@@ -10,7 +10,7 @@ import java.time.LocalDate;
 @Table(name = "development_activities")
 @Getter
 @Setter
-public class DevelopmentActivity extends SocietyOwned {
+public class DevelopmentActivity extends Reviewable {
 
     /** "1" to "4". */
     private String quarter;

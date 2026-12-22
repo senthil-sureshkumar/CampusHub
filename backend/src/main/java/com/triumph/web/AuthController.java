@@ -4,7 +4,9 @@ import com.triumph.domain.AppUser;
 import com.triumph.repository.UserRepository;
 import com.triumph.security.CurrentUser;
 import com.triumph.security.JwtService;
+import com.triumph.security.LoginRateLimiter;
 import com.triumph.security.RefreshTokenService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -34,9 +36,11 @@ public class AuthController {
     private final JwtService jwt;
     private final RefreshTokenService refreshTokens;
     private final CurrentUser currentUser;
+    private final LoginRateLimiter limiter;
 
     public AuthController(UserRepository users, PasswordEncoder encoder, JwtService jwt,
-                          RefreshTokenService refreshTokens, CurrentUser currentUser) {
+                          RefreshTokenService refreshTokens, CurrentUser currentUser, LoginRateLimiter limiter) {
+        this.limiter = limiter;
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
@@ -45,10 +49,28 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
+    public LoginResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
+        String address = http.getRemoteAddr();
+        long wait = limiter.retryAfterSeconds(req.email(), address);
+        if (wait > 0) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many failed sign-in attempts. Try again in " + ((wait + 59) / 60) + " minute(s).") {
+                @Override
+                public org.springframework.http.HttpHeaders getHeaders() {
+                    var h = new org.springframework.http.HttpHeaders();
+                    h.set("Retry-After", String.valueOf(wait));
+                    return h;
+                }
+            };
+        }
         AppUser user = users.findByEmailIgnoreCase(req.email())
                 .filter(u -> encoder.matches(req.password(), u.getPasswordHash()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+                .orElse(null);
+        if (user == null) {
+            limiter.recordFailure(req.email(), address);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+        }
+        limiter.recordSuccess(req.email(), address);
         return session(user, refreshTokens.issue(user));
     }
 

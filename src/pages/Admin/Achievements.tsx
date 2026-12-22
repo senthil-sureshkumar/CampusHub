@@ -1,7 +1,9 @@
 import { SocietyLogo } from "@/components/SocietyLogo";
 import { useState } from "react";
-import { type Achievement } from "@/mock/achievements";
-import { useAdminDataStore } from "@/store/adminDataStore";
+import { adminReviewApi, fromAchievementDto, useReviewQueue } from "@/lib/adminReview";
+import { openFile } from "@/lib/files";
+import { QueueState } from "@/components/QueueState";
+import type { Achievement } from "@/types/adminReview";
 import { mockSocieties } from "@/mock/societies";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,14 +17,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "sonner";
 
 export default function Achievements() {
-  const { achievements, updateAchievement } = useAdminDataStore();
+  const { items: achievements, loading, error, reload, decide } = useReviewQueue(adminReviewApi.achievements, fromAchievementDto, "achievements");
   const [selectedAchievement, setSelectedAchievement] = useState<Achievement | null>(null);
   const [remarks, setRemarks] = useState("");
   const [societyFilter, setSocietyFilter] = useState<string>("All Societies");
   const [statusFilter, setStatusFilter] = useState<string>("All Status");
   const [typeFilter, setTypeFilter] = useState<string>("All types");
 
-  const pendingCount = achievements.filter(a => a.status === "Not Submitted").length;
+  const pendingCount = achievements.filter(a => a.status === "Pending").length;
   const verifiedCount = achievements.filter(a => a.status === "Verified").length;
   const rejectedCount = achievements.filter(a => a.status === "Rejected").length;
 
@@ -31,9 +33,9 @@ export default function Achievements() {
     setRemarks(achievement.remarks);
   };
 
-  const handleAction = (status: "Verified" | "Rejected") => {
+  const handleAction = async (status: "Verified" | "Rejected") => {
     if (selectedAchievement) {
-      updateAchievement(selectedAchievement.id, { status, remarks });
+      if (!(await decide(selectedAchievement.id, status, remarks))) return;
       setSelectedAchievement(null);
       toast.success(`Achievement ${status.toLowerCase()} successfully!`);
     }
@@ -77,6 +79,7 @@ export default function Achievements() {
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto pb-10 w-full">
+      <QueueState loading={loading} error={error} onRetry={reload} />
       <div>
         <h1 className="text-2xl font-semibold leading-none tracking-tight flex items-center gap-3">
           <Trophy className="w-8 h-8 text-primary" />
@@ -148,7 +151,7 @@ export default function Achievements() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All Status" className="text-[10px] sm:text-sm">All Status</SelectItem>
-                <SelectItem value="Not Submitted" className="text-[10px] sm:text-sm">Not Submitted</SelectItem>
+                <SelectItem value="Pending" className="text-[10px] sm:text-sm">Pending</SelectItem>
                 <SelectItem value="Verified" className="text-[10px] sm:text-sm">Verified</SelectItem>
                 <SelectItem value="Rejected" className="text-[10px] sm:text-sm">Rejected</SelectItem>
               </SelectContent>
@@ -208,10 +211,8 @@ export default function Achievements() {
                       <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(achievement.dateSubmitted)}</TableCell>
                       <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
                         <div className="flex justify-center">
-                          {achievement.status === "Not Submitted" && (
-                            <Badge className="bg-[#FFC107] hover:bg-[#FFC107] text-[#5C3A00] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">
-                              Not Submitted
-                            </Badge>
+                          {achievement.status === "Pending" && (
+                            <Badge className="bg-[#FFC107] hover:bg-[#FFC107] text-[#5C3A00] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">Pending</Badge>
                           )}
                           {achievement.status === "Verified" && (
                             <Badge className="bg-[#28A745] hover:bg-[#28A745] text-[#ffffff] border-0 shadow-none px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal font-semibold text-center h-auto whitespace-nowrap">
@@ -227,11 +228,9 @@ export default function Achievements() {
                       </TableCell>
                       <TableCell className="text-right px-1 sm:px-4 py-2 sm:py-4">
                         <div className="flex flex-row justify-end items-center gap-1 sm:gap-2">
-                          <Button variant="ghost" size="icon" asChild className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0">
-                            <a href={achievement.proofUrl} download target="_blank" rel="noreferrer">
+                          <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0" disabled={!achievement.fileKey} onClick={() => achievement.fileKey && void openFile(achievement.fileKey, achievement.fileName ?? "proof", true)}>
                               <Download className="sm:w-4 sm:h-4 w-3 h-3" />
-                            </a>
-                          </Button>
+                            </Button>
                           <Button variant="ghost" size="sm" onClick={() => handleRowClick(achievement)} className="text-primary hover:text-primary hover:bg-primary/10 font-medium px-1 sm:px-3 h-6 sm:h-8 text-[10px] sm:text-sm shrink-0">
                             <span className="leading-none">Review</span> <ExternalLink className="ml-0.5 sm:ml-1.5 h-3 w-3 sm:h-3.5 sm:w-3.5" />
                           </Button>
@@ -299,12 +298,10 @@ export default function Achievements() {
 
               <div>
                 <p className="text-xs text-muted-foreground font-medium uppercase mb-2">Proof Document</p>
-                <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" asChild>
-                  <a href={selectedAchievement.proofUrl} target="_blank" rel="noreferrer">
+                <Button variant="outline" className="w-full justify-start text-primary hover:text-primary" disabled={!selectedAchievement.fileKey} onClick={() => selectedAchievement.fileKey && void openFile(selectedAchievement.fileKey, selectedAchievement.fileName ?? "proof", false)}>
                     <FileText className="h-4 w-4 mr-2" /> 
                     View Uploaded Proof
-                  </a>
-                </Button>
+                  </Button>
               </div>
 
               <div className="pt-2">
@@ -320,7 +317,7 @@ export default function Achievements() {
           )}
           
           <DialogFooter className="flex-col sm:flex-row gap-2 mt-2">
-            {selectedAchievement?.status === "Not Submitted" ? (
+            {selectedAchievement?.status === "Pending" ? (
               <>
                 <Button variant="outline" className="border-red-500 text-red-600 hover:bg-red-50 sm:w-1/2" onClick={() => handleAction("Rejected")}>
                   Reject
