@@ -1,36 +1,14 @@
 package com.triumph;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-class ApiIntegrationTest {
-
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
-
-    private String login(String email, String password) throws Exception {
-        String body = json.writeValueAsString(java.util.Map.of("email", email, "password", password));
-        String res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return "Bearer " + json.readTree(res).get("token").asText();
-    }
-
-    private String faculty(String acronym) throws Exception {
-        return login("faculty." + acronym + "@campushub.local", "Faculty@12345");
-    }
+class ApiIntegrationTest extends ApiTestSupport {
 
     @Test
     void wrongPasswordIsRejected() throws Exception {
@@ -83,7 +61,9 @@ class ApiIntegrationTest {
     @Test
     void quarterlyReviewFlow() throws Exception {
         String fac = faculty("elx");
-        String admin = login("admin@campushub.local", "Admin@12345");
+        String admin = admin();
+        String key1 = upload(fac, "q1.pdf", "application/pdf", PDF);
+        String key2 = upload(fac, "q1-v2.pdf", "application/pdf", PDF);
         long societyId = json.readTree(mvc.perform(get("/api/faculty/society").header("Authorization", fac))
                 .andReturn().getResponse().getContentAsString()).get("id").asLong();
 
@@ -94,7 +74,7 @@ class ApiIntegrationTest {
 
         mvc.perform(post("/api/faculty/quarters/Q1/submit").header("Authorization", fac)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fileName\":\"q1.pdf\",\"fileUrl\":\"/files/q1.pdf\"}"))
+                        .content("{\"fileName\":\"q1.pdf\",\"fileKey\":\"" + key1 + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
 
         String reviewed = mvc.perform(post("/api/admin/societies/" + societyId + "/quarters/Q1/review")
@@ -108,7 +88,7 @@ class ApiIntegrationTest {
         // Faculty can resubmit after a rejection.
         mvc.perform(post("/api/faculty/quarters/Q1/submit").header("Authorization", fac)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fileName\":\"q1-v2.pdf\",\"fileUrl\":\"/files/q1-v2.pdf\"}"))
+                        .content("{\"fileName\":\"q1-v2.pdf\",\"fileKey\":\"" + key2 + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
     }
 
@@ -183,7 +163,7 @@ class ApiIntegrationTest {
     @Test
     void adminSeesMemberDirectoryAndCounts() throws Exception {
         String soc = faculty("soc");
-        String admin = login("admin@campushub.local", "Admin@12345");
+        String admin = admin();
         mvc.perform(post("/api/faculty/student-members/bulk").header("Authorization", soc)
                         .contentType(MediaType.APPLICATION_JSON).content(TWO_STUDENTS))
                 .andExpect(status().isCreated());

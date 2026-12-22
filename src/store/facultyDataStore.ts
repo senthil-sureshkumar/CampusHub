@@ -4,11 +4,14 @@ import type { StateStorage } from "zustand/middleware";
 import { get, set, del } from 'idb-keyval';
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { downloadAsDataUrl, isDataUrl, rememberFile, resolveFileKey } from "@/lib/files";
 import {
-  achievementFromApi, achievementToApi, activityFromApi, activityToApi, grantFromApi, grantToApi,
-  meetingFromApi, meetingToApi, staffFromApi, staffToApi, studentFromApi, studentToApi,
-  type AchievementDto, type ActivityDto, type GrantDto, type MeetingDto, type SocietyDto,
-  type StaffMemberDto, type StudentMemberDto,
+  achievementFromApi, achievementToApiAsync, activityFromApi, activityToApiAsync, devActivityFromApi,
+  devActivityToApi, grantFromApi, grantToApiAsync, magicFromApi, meetingFromApi, meetingToApi, momFromApi,
+  momToApiAsync, recordFromApi, recordToApiAsync, scopeFromApi, staffFromApi, staffToApi, studentFromApi,
+  studentToApi, teamToApiAsync,
+  type AchievementDto, type ActivityDto, type DevActivityDto, type GrantDto, type MeetingDto, type MomDto,
+  type RecordDto, type SocietyDto, type StaffMemberDto, type StudentMemberDto, type TeamSeatDto,
 } from "./apiMappers";
 
 const idbStorage: StateStorage = {
@@ -38,6 +41,8 @@ export interface Activity {
   status: "Upcoming" | "Completed" | "Cancelled";
   proofImgUrl?: string;
   proofFileName?: string;
+  /** Handle of the proof on the server (the bytes are cached in proofImgUrl). */
+  proofFileKey?: string;
 }
 
 export interface Meeting {
@@ -68,6 +73,7 @@ export interface MOM {
   completionStatus: string;
   proofImgUrl?: string;
   proofFileName?: string;
+  proofFileKey?: string;
 }
 
 export interface Grant {
@@ -79,6 +85,7 @@ export interface Grant {
   amountINR?: number;
   proof: string;
   proofName: string;
+  proofFileKey?: string;
 }
 
 export interface StudentMember {
@@ -128,6 +135,7 @@ export interface Achievement {
   date: string;
   amountINR: number;
   proof: string;
+  proofFileKey?: string;
 }
 
 export type MagicRoleKey = 'M' | 'A' | 'G' | 'I' | 'C';
@@ -137,6 +145,7 @@ export interface MagicMember {
   name: string;
   studentId: string;
   photoUrl: string | null;
+  photoKey?: string;
 }
 
 export type ScopeRoleKey = 'S' | 'C' | 'O' | 'P' | 'E';
@@ -146,6 +155,7 @@ export interface ScopeMember {
   name: string;
   facultyId: string;
   photoUrl: string | null;
+  photoKey?: string;
 }
 
 export type RecordCategory = 'Student Data' | 'Staff Data' | 'SCOPE Members' | 'MAGIC Members';
@@ -155,7 +165,8 @@ export interface SocietyRecord {
   academicYear: string;
   fileName: string;
   fileData: string;
-  parsedData?: any[];
+  fileKey?: string;
+  parsedData?: string[][];
   uploadDate: string;
 }
 
@@ -164,21 +175,7 @@ export interface EstablishmentData {
   establishmentYear: string;
   proof: string;
   proofName: string;
-}
-
-export type QuarterSubmissionStatus = "not_submitted" | "pending" | "approved" | "rejected";
-
-export interface QuarterSubmission {
-  quarter: "Q1" | "Q2" | "Q3" | "Q4";
-  status: QuarterSubmissionStatus;
-  fileUrl?: string;
-  fileName?: string;
-  fileSize?: string;
-  uploadedAt?: string;
-  reviewerId?: string;
-  reviewerName?: string;
-  reviewedAt?: string;
-  comment?: string;
+  proofKey?: string;
 }
 
 export interface SocietyData {
@@ -202,7 +199,6 @@ export interface SocietyData {
   scope: Record<ScopeRoleKey, ScopeMember> | null;
   records: SocietyRecord[];
   establishment: EstablishmentData | null;
-  quarterSubmissions?: Record<"Q1" | "Q2" | "Q3" | "Q4", QuarterSubmission>;
 }
 
 // ── Default empty data for a society ──────────────────────────────────────
@@ -222,12 +218,6 @@ const defaultSocietyData = (): SocietyData => ({
   scope: null,
   records: [],
   establishment: null,
-  quarterSubmissions: {
-    Q1: { quarter: "Q1", status: "not_submitted" },
-    Q2: { quarter: "Q2", status: "not_submitted" },
-    Q3: { quarter: "Q3", status: "not_submitted" },
-    Q4: { quarter: "Q4", status: "not_submitted" },
-  },
 });
 
 // ── Store ──────────────────────────────────────────────────────────────────
@@ -301,23 +291,6 @@ interface FacultyDataState {
   addAchievement: (societyId: string, achievement: Omit<Achievement, "id">) => void;
   updateAchievement: (societyId: string, id: string, achievement: Partial<Achievement>) => void;
   deleteAchievement: (societyId: string, id: string) => void;
-
-  // Quarter Submissions
-  submitQuarterReview: (
-    societyId: string,
-    quarter: "Q1" | "Q2" | "Q3" | "Q4",
-    fileUrl: string,
-    fileName: string,
-    fileSize: string
-  ) => void;
-
-  evaluateQuarterReview: (
-    societyId: string,
-    quarter: "Q1" | "Q2" | "Q3" | "Q4",
-    status: "approved" | "rejected",
-    comment: string,
-    reviewerName: string
-  ) => void;
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -327,7 +300,9 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 // New rows get a temporary id until the server returns the real one. If a call
 // fails we show a toast and re-load from the server so the UI never drifts.
 
-type ListKey = "activities" | "meetings" | "grants" | "achievements" | "studentMembers" | "facultyMembers";
+type ListKey =
+  | "activities" | "meetings" | "grants" | "achievements" | "studentMembers" | "facultyMembers"
+  | "mom" | "devActivities" | "records";
 type Item = { id: string };
 const isServerId = (id: string) => /^\d+$/.test(id);
 const errMsg = (e: unknown) =>
@@ -351,11 +326,12 @@ function listHelpers(set: StoreSet, get: StoreGet) {
 
   function create<Dto>(
     societyId: string, key: ListKey, path: string,
-    local: Item, payload: unknown, fromApi: (d: Dto) => Item,
+    local: Item, payload: unknown | Promise<unknown>, fromApi: (d: Dto) => Item,
   ) {
     const tempId = `tmp-${uid()}`;
     patchList(societyId, key, (l) => [...l, { ...local, id: tempId }]);
-    api.post<Dto>(path, payload)
+    Promise.resolve(payload)
+      .then((body) => api.post<Dto>(path, body))
       .then((dto) => {
         const saved = fromApi(dto);
         patchList(societyId, key, (l) => l.map((i) => (i.id === tempId ? { ...i, ...saved } : i)));
@@ -368,13 +344,15 @@ function listHelpers(set: StoreSet, get: StoreGet) {
 
   function update(
     societyId: string, key: ListKey, path: string, id: string,
-    patch: object, toApi: (item: never) => unknown,
+    patch: object, toApi: (item: never) => unknown | Promise<unknown>,
   ) {
     patchList(societyId, key, (l) => l.map((i) => (i.id === id ? { ...i, ...patch } : i)));
     if (!isServerId(id)) return;
     const merged = (get().data[societyId]?.[key] as unknown as Item[]).find((i) => i.id === id);
     if (!merged) return;
-    api.put(`${path}/${id}`, toApi(merged as never)).catch((e) => recover(societyId, e));
+    Promise.resolve(toApi(merged as never))
+      .then((body) => api.put(`${path}/${id}`, body))
+      .catch((e) => recover(societyId, e));
   }
 
   function remove(societyId: string, key: ListKey, path: string, id: string, after?: (l: Item[]) => Item[]) {
@@ -410,25 +388,107 @@ function listHelpers(set: StoreSet, get: StoreGet) {
     api.delete(path).catch((e) => recover(societyId, e));
   }
 
-  return { create, update, remove, bulkCreate, clear };
+  /** Sets fields on one row without touching the server (used when a proof download finishes). */
+  const patchItem = (societyId: string, key: ListKey, id: string, patch: object) =>
+    patchList(societyId, key, (l) => l.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+
+  return { create, update, remove, bulkCreate, clear, patchItem };
 }
 
-/** Sends the society's profile fields (vision, mission, SWOC, year) to the API. */
+/** Sends the society's profile fields (vision, mission, SWOC, year, establishment proof) to the API. */
 function pushProfile(get: StoreGet, societyId: string) {
   const d = get().data[societyId];
   if (!d) return;
-  api.put("/api/faculty/society", {
-    vision: d.vision,
-    mission: d.mission,
-    swocStrengths: d.swoc.strengths,
-    swocWeaknesses: d.swoc.weaknesses,
-    swocOpportunities: d.swoc.opportunities,
-    swocChallenges: d.swoc.challenges,
-    establishmentYear: d.establishment?.establishmentYear ?? null,
-  }).catch((e) => {
+  const est = d.establishment;
+  resolveFileKey(est?.proof, est?.proofName, est?.proofKey)
+    .then((proofKey) =>
+      api.put("/api/faculty/society", {
+        vision: d.vision,
+        mission: d.mission,
+        swocStrengths: d.swoc.strengths,
+        swocWeaknesses: d.swoc.weaknesses,
+        swocOpportunities: d.swoc.opportunities,
+        swocChallenges: d.swoc.challenges,
+        establishmentYear: est?.establishmentYear ?? null,
+        establishmentProofKey: proofKey,
+        establishmentProofName: proofKey ? est?.proofName || "proof" : null,
+      }),
+    )
+    .catch((e) => {
+      toast.error(errMsg(e));
+      void get().hydrate(societyId).catch(() => undefined);
+    });
+}
+
+/** Saves a whole team (or clears it when {@code team} is null). */
+function pushTeam(get: StoreGet, societyId: string, name: "MAGIC" | "SCOPE", team: Record<string, MagicMember | ScopeMember> | null) {
+  const request = team ? teamToApiAsync(team).then((seats) => api.put(`/api/faculty/teams/${name}`, seats)) : api.delete(`/api/faculty/teams/${name}`);
+  Promise.resolve(request).catch((e) => {
     toast.error(errMsg(e));
     void get().hydrate(societyId).catch(() => undefined);
   });
+}
+
+/** Keeps photos already held locally for seats whose server photo has not changed. */
+function withLocalPhotos<T extends { photoUrl: string | null; photoKey?: string }>(
+  server: Record<string, T> | null,
+  local: Record<string, T> | null,
+): Record<string, T> | null {
+  if (!server) return null;
+  return Object.fromEntries(
+    Object.entries(server).map(([role, seat]) => {
+      const had = local?.[role];
+      return [role, had?.photoUrl && had.photoKey === seat.photoKey ? { ...seat, photoUrl: had.photoUrl } : seat];
+    }),
+  );
+}
+
+/**
+ * After a load, fetches the proof files that are on the server but not in this browser
+ * (a new device, or a file uploaded elsewhere) so previews and PDF export keep working offline of the API.
+ */
+async function downloadMissingFiles(
+  get: StoreGet,
+  set: StoreSet,
+  societyId: string,
+  patchItem: (societyId: string, key: ListKey, id: string, patch: object) => void,
+) {
+  const d = get().data[societyId];
+  if (!d) return;
+  const jobs: Promise<unknown>[] = [];
+  const want = (key: string | undefined, have: string | null | undefined, apply: (dataUrl: string) => void) => {
+    if (!key) return;
+    if (isDataUrl(have)) {
+      rememberFile(key, have); // already cached: never upload or download it again
+      return;
+    }
+    jobs.push(downloadAsDataUrl(key).then(apply).catch(() => undefined));
+  };
+
+  d.activities.forEach((a) => want(a.proofFileKey, a.proofImgUrl, (u) => patchItem(societyId, "activities", a.id, { proofImgUrl: u })));
+  d.mom.forEach((m) => want(m.proofFileKey, m.proofImgUrl, (u) => patchItem(societyId, "mom", m.id, { proofImgUrl: u })));
+  d.grants.forEach((g) => want(g.proofFileKey, g.proof, (u) => patchItem(societyId, "grants", g.id, { proof: u })));
+  d.achievements.forEach((a) => want(a.proofFileKey, a.proof, (u) => patchItem(societyId, "achievements", a.id, { proof: u })));
+  d.records.forEach((r) => want(r.fileKey, r.fileData, (u) => patchItem(societyId, "records", r.id, { fileData: u })));
+  want(d.establishment?.proofKey, d.establishment?.proof, (u) =>
+    set((state) => {
+      const cur = state.data[societyId];
+      return cur?.establishment
+        ? { data: { ...state.data, [societyId]: { ...cur, establishment: { ...cur.establishment, proof: u } } } }
+        : {};
+    }));
+  (["magic", "scope"] as const).forEach((team) => {
+    Object.values(d[team] ?? {}).forEach((seat) =>
+      want(seat.photoKey, seat.photoUrl, (u) =>
+        set((state) => {
+          const cur = state.data[societyId];
+          const seats = cur?.[team] as Record<string, typeof seat> | null | undefined;
+          return cur && seats?.[seat.role]
+            ? { data: { ...state.data, [societyId]: { ...cur, [team]: { ...seats, [seat.role]: { ...seats[seat.role], photoUrl: u } } } } }
+            : {};
+        })));
+  });
+  await Promise.all(jobs);
 }
 
 export const useFacultyDataStore = create<FacultyDataState>()(
@@ -439,7 +499,7 @@ export const useFacultyDataStore = create<FacultyDataState>()(
   // saved Vision & Mission, SWOC, Members, Activities etc. are restored.
   persist(
     (set, get) => {
-      const { create, update, remove, bulkCreate, clear } = listHelpers(set as StoreSet, get);
+      const { create, update, remove, bulkCreate, clear, patchItem } = listHelpers(set as StoreSet, get);
       const renumber = (l: Item[]) => l.map((g, i) => ({ ...g, sno: i + 1 }));
       return {
       data: {},
@@ -462,7 +522,8 @@ export const useFacultyDataStore = create<FacultyDataState>()(
 
 
       hydrate: async (societyId) => {
-        const [soc, acts, meets, grants, achs, students, staff] = await Promise.all([
+        const [soc, acts, meets, grants, achs, students, staff, moms, devs, records, magicSeats, scopeSeats] =
+          await Promise.all([
           api.get<SocietyDto>("/api/faculty/society"),
           api.get<ActivityDto[]>("/api/faculty/activities"),
           api.get<MeetingDto[]>("/api/faculty/meetings"),
@@ -470,6 +531,11 @@ export const useFacultyDataStore = create<FacultyDataState>()(
           api.get<AchievementDto[]>("/api/faculty/achievements"),
           api.get<StudentMemberDto[]>("/api/faculty/student-members"),
           api.get<StaffMemberDto[]>("/api/faculty/staff-members"),
+          api.get<MomDto[]>("/api/faculty/mom"),
+          api.get<DevActivityDto[]>("/api/faculty/development-activities"),
+          api.get<RecordDto[]>("/api/faculty/records"),
+          api.get<TeamSeatDto[]>("/api/faculty/teams/MAGIC"),
+          api.get<TeamSeatDto[]>("/api/faculty/teams/SCOPE"),
         ]);
         set((state) => {
           const existing = state.data[societyId] ?? defaultSocietyData();
@@ -490,19 +556,31 @@ export const useFacultyDataStore = create<FacultyDataState>()(
                   opportunities: soc.swocOpportunities ?? "",
                   challenges: soc.swocChallenges ?? "",
                 },
-                establishment: existing.establishment
-                  ? { ...existing.establishment, establishmentYear: year || existing.establishment.establishmentYear }
-                  : year ? { societyName: "", establishmentYear: year, proof: "", proofName: "" } : null,
+                establishment: year || soc.establishmentProofKey
+                  ? {
+                      societyName: existing.establishment?.societyName ?? soc.name ?? "",
+                      establishmentYear: year || existing.establishment?.establishmentYear || "",
+                      proof: existing.establishment?.proofKey === soc.establishmentProofKey ? existing.establishment?.proof ?? "" : "",
+                      proofName: soc.establishmentProofName ?? "",
+                      proofKey: soc.establishmentProofKey ?? undefined,
+                    }
+                  : null,
                 activities: merge(acts.map(activityFromApi), existing.activities),
                 meetings: merge(meets.map(meetingFromApi), existing.meetings),
                 grants: merge(grants.map(grantFromApi) as Grant[], existing.grants).map((g, i) => ({ ...g, sno: i + 1 })),
                 achievements: merge(achs.map(achievementFromApi) as Achievement[], existing.achievements),
+                mom: merge(moms.map(momFromApi), existing.mom),
+                devActivities: devs.map(devActivityFromApi),
+                records: merge(records.map(recordFromApi) as SocietyRecord[], existing.records),
+                magic: withLocalPhotos(magicFromApi(magicSeats), existing.magic),
+                scope: withLocalPhotos(scopeFromApi(scopeSeats), existing.scope),
                 studentMembers: students.map((d, i) => studentFromApi(d, i + 1)),
                 facultyMembers: staff.map((d, i) => staffFromApi(d, i + 1)),
               },
             },
           };
         });
+        void downloadMissingFiles(get, set as StoreSet, societyId, patchItem);
       },
 
       saveVisionMission: (societyId, vision, mission) => {
@@ -520,16 +598,18 @@ export const useFacultyDataStore = create<FacultyDataState>()(
       },
 
       saveEstablishment: (societyId, establishment) => {
-        set((state) => ({
-          data: { ...state.data, [societyId]: { ...(state.data[societyId] ?? defaultSocietyData()), establishment } },
-        }));
+        set((state) => {
+          const existing = state.data[societyId] ?? defaultSocietyData();
+          const proofKey = establishment.proofKey ?? existing.establishment?.proofKey;
+          return { data: { ...state.data, [societyId]: { ...existing, establishment: { ...establishment, proofKey } } } };
+        });
         pushProfile(get, societyId);
       },
 
       addActivity: (societyId, a) =>
-        create<ActivityDto>(societyId, "activities", "/api/faculty/activities", { ...a, id: "" }, activityToApi(a), activityFromApi),
+        create<ActivityDto>(societyId, "activities", "/api/faculty/activities", { ...a, id: "" }, activityToApiAsync(a), activityFromApi),
       updateActivity: (societyId, id, a) =>
-        update(societyId, "activities", "/api/faculty/activities", id, a, activityToApi as (i: never) => unknown),
+        update(societyId, "activities", "/api/faculty/activities", id, a, activityToApiAsync as (i: never) => unknown),
       deleteActivity: (societyId, id) => remove(societyId, "activities", "/api/faculty/activities", id),
 
       addMeeting: (societyId, m) =>
@@ -540,58 +620,25 @@ export const useFacultyDataStore = create<FacultyDataState>()(
 
       addGrant: (societyId, g) => {
         const sno = (get().data[societyId]?.grants.length ?? 0) + 1;
-        create<GrantDto>(societyId, "grants", "/api/faculty/grants", { ...g, sno } as unknown as Item, grantToApi(g),
+        create<GrantDto>(societyId, "grants", "/api/faculty/grants", { ...g, sno } as unknown as Item, grantToApiAsync(g),
           (d) => grantFromApi(d) as unknown as Item);
       },
       updateGrant: (societyId, id, g) =>
-        update(societyId, "grants", "/api/faculty/grants", id, g, grantToApi as (i: never) => unknown),
+        update(societyId, "grants", "/api/faculty/grants", id, g, grantToApiAsync as (i: never) => unknown),
       deleteGrant: (societyId, id) => remove(societyId, "grants", "/api/faculty/grants", id, renumber),
 
       addAchievement: (societyId, a) =>
-        create<AchievementDto>(societyId, "achievements", "/api/faculty/achievements", { ...a, id: "" }, achievementToApi(a),
+        create<AchievementDto>(societyId, "achievements", "/api/faculty/achievements", { ...a, id: "" }, achievementToApiAsync(a),
           (d) => achievementFromApi(d) as unknown as Item),
       updateAchievement: (societyId, id, a) =>
-        update(societyId, "achievements", "/api/faculty/achievements", id, a, achievementToApi as (i: never) => unknown),
+        update(societyId, "achievements", "/api/faculty/achievements", id, a, achievementToApiAsync as (i: never) => unknown),
       deleteAchievement: (societyId, id) => remove(societyId, "achievements", "/api/faculty/achievements", id),
 
       addMOM: (societyId, mom) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, mom: [...existing.mom, { ...mom, id: uid() }] },
-            },
-          };
-        }),
-
+        create<MomDto>(societyId, "mom", "/api/faculty/mom", { ...mom, id: "" }, momToApiAsync(mom), momFromApi),
       updateMOM: (societyId, id, mom) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: {
-                ...existing,
-                mom: existing.mom.map((m) => (m.id === id ? { ...m, ...mom } : m)),
-              },
-            },
-          };
-        }),
-
-      deleteMOM: (societyId, id) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, mom: existing.mom.filter((m) => m.id !== id) },
-            },
-          };
-        }),
-
-
-
+        update(societyId, "mom", "/api/faculty/mom", id, mom, momToApiAsync as (i: never) => unknown),
+      deleteMOM: (societyId, id) => remove(societyId, "mom", "/api/faculty/mom", id),
 
       addStudentMember: (societyId, member) => {
         const sno = get().getSocietyData(societyId).studentMembers.length + 1;
@@ -636,137 +683,28 @@ export const useFacultyDataStore = create<FacultyDataState>()(
       clearFacultyMembers: (societyId) => clear(societyId, "facultyMembers", "/api/faculty/staff-members"),
 
       addDevActivity: (societyId, activity) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, devActivities: [...existing.devActivities, { ...activity, id: uid() }] },
-            },
-          };
-        }),
-
+        create<DevActivityDto>(societyId, "devActivities", "/api/faculty/development-activities", { ...activity, id: "" },
+          devActivityToApi(activity), devActivityFromApi),
       updateDevActivity: (societyId, id, activity) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: {
-                ...existing,
-                devActivities: existing.devActivities.map((a) => (a.id === id ? { ...a, ...activity } : a)),
-              },
-            },
-          };
-        }),
+        update(societyId, "devActivities", "/api/faculty/development-activities", id, activity,
+          devActivityToApi as (i: never) => unknown),
+      deleteDevActivity: (societyId, id) => remove(societyId, "devActivities", "/api/faculty/development-activities", id),
 
-      deleteDevActivity: (societyId, id) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, devActivities: existing.devActivities.filter((a) => a.id !== id) },
-            },
-          };
-        }),
+      saveMagic: (societyId, magic) => {
+        set((state) => ({ data: { ...state.data, [societyId]: { ...(state.data[societyId] ?? defaultSocietyData()), magic } } }));
+        pushTeam(get, societyId, "MAGIC", magic);
+      },
 
-
-
-
-      saveMagic: (societyId, magic) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: { ...state.data, [societyId]: { ...existing, magic } },
-          };
-        }),
-
-      saveScope: (societyId, scope) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: { ...state.data, [societyId]: { ...existing, scope } },
-          };
-        }),
+      saveScope: (societyId, scope) => {
+        set((state) => ({ data: { ...state.data, [societyId]: { ...(state.data[societyId] ?? defaultSocietyData()), scope } } }));
+        pushTeam(get, societyId, "SCOPE", scope);
+      },
 
       addSocietyRecord: (societyId, record) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, records: [...existing.records, { ...record, id: uid() }] },
-            },
-          };
-        }),
+        create<RecordDto>(societyId, "records", "/api/faculty/records", { ...record, id: "" }, recordToApiAsync(record),
+          (d) => recordFromApi(d) as unknown as Item),
 
-      deleteSocietyRecord: (societyId, id) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, records: existing.records.filter((r) => r.id !== id) },
-            },
-          };
-        }),
-
-      submitQuarterReview: (societyId, quarter, fileUrl, fileName, fileSize) =>
-        set((state) => {
-          const society = state.data[societyId];
-          if (!society) return state;
-
-          const submissions = society.quarterSubmissions || defaultSocietyData().quarterSubmissions!;
-
-          return {
-            data: {
-              ...state.data,
-              [societyId]: {
-                ...society,
-                quarterSubmissions: {
-                  ...submissions,
-                  [quarter]: {
-                    ...submissions[quarter],
-                    status: "pending",
-                    fileUrl,
-                    fileName,
-                    fileSize,
-                    uploadedAt: new Date().toISOString(),
-                    comment: undefined,
-                  },
-                },
-              },
-            },
-          };
-        }),
-
-      evaluateQuarterReview: (societyId, quarter, status, comment, reviewerName) =>
-        set((state) => {
-          const society = state.data[societyId];
-          if (!society) return state;
-
-          const submissions = society.quarterSubmissions || defaultSocietyData().quarterSubmissions!;
-          
-          return {
-            data: {
-              ...state.data,
-              [societyId]: {
-                ...society,
-                quarterSubmissions: {
-                  ...submissions,
-                  [quarter]: {
-                    ...submissions[quarter],
-                    status,
-                    comment,
-                    reviewerName,
-                    reviewedAt: new Date().toISOString(),
-                  },
-                },
-              },
-            },
-          };
-        }),
+      deleteSocietyRecord: (societyId, id) => remove(societyId, "records", "/api/faculty/records", id),
       };
     },
     {

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { useFacultyDataStore } from "@/store/facultyDataStore";
 import { mockSocieties } from "@/mock/societies";
@@ -28,11 +28,13 @@ export default function Establishment() {
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!stored) {
-      setSocietyName(defaultSocietyName);
-    }
-  }, [stored, defaultSocietyName]);
+  // Until something is saved, follow the society's own name.
+  const syncKey = `${stored ? "saved" : "new"}|${defaultSocietyName}`;
+  const [seenKey, setSeenKey] = useState(syncKey);
+  if (seenKey !== syncKey) {
+    setSeenKey(syncKey);
+    if (!stored) setSocietyName(defaultSocietyName);
+  }
 
   const handleSave = () => {
     if (!societyName.trim()) {
@@ -105,7 +107,7 @@ export default function Establishment() {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
-        fullText += textContent.items.map((item: any) => item.str).join(" ") + " ";
+        fullText += textContent.items.map((item) => ("str" in item ? item.str : "")).join(" ") + " ";
       }
 
       const parsed = parseDateFromText(fullText);

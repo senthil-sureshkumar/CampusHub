@@ -7,8 +7,12 @@ import com.triumph.domain.Society;
 import com.triumph.repository.QuarterSubmissionRepository;
 import com.triumph.repository.SocietyRepository;
 import com.triumph.security.CurrentUser;
+import com.triumph.storage.FileStorageService;
+import com.triumph.web.Dtos.ProfileRequest;
+import com.triumph.web.Dtos.QuarterDto;
+import com.triumph.web.Dtos.SocietyDto;
+import com.triumph.web.Dtos.SubmitRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,30 +25,30 @@ import java.util.List;
 @RequestMapping("/api/faculty")
 public class FacultyController {
 
-    public record ProfileRequest(String vision, String mission, String swocStrengths, String swocWeaknesses,
-                                 String swocOpportunities, String swocChallenges, String establishmentYear) {}
-
-    public record SubmitRequest(@NotBlank String fileName, @NotBlank String fileUrl) {}
-
     private final CurrentUser currentUser;
     private final SocietyRepository societies;
     private final QuarterSubmissionRepository submissions;
+    private final FileStorageService storage;
 
     public FacultyController(CurrentUser currentUser, SocietyRepository societies,
-                             QuarterSubmissionRepository submissions) {
+                             QuarterSubmissionRepository submissions, FileStorageService storage) {
         this.currentUser = currentUser;
         this.societies = societies;
         this.submissions = submissions;
+        this.storage = storage;
     }
 
     @GetMapping("/society")
-    public Society society() {
-        return currentUser.society();
+    public SocietyDto society() {
+        return SocietyDto.of(currentUser.society());
     }
 
     @PutMapping("/society")
-    public Society updateProfile(@Valid @RequestBody ProfileRequest req) {
+    public SocietyDto updateProfile(@Valid @RequestBody ProfileRequest req) {
         Society society = societies.findById(currentUser.society().getId()).orElseThrow();
+        String proofKey = req.establishmentProofKey() == null || req.establishmentProofKey().isBlank()
+                ? null : req.establishmentProofKey();
+        if (proofKey != null) storage.assertOwned(List.of(proofKey), society.getId());
         society.setVision(req.vision());
         society.setMission(req.mission());
         society.setSwocStrengths(req.swocStrengths());
@@ -52,34 +56,37 @@ public class FacultyController {
         society.setSwocOpportunities(req.swocOpportunities());
         society.setSwocChallenges(req.swocChallenges());
         society.setEstablishmentYear(req.establishmentYear());
-        return societies.save(society);
+        society.setEstablishmentProofKey(proofKey);
+        society.setEstablishmentProofName(proofKey == null ? null : req.establishmentProofName());
+        return SocietyDto.of(societies.save(society));
     }
 
     @GetMapping("/quarters")
-    public List<QuarterSubmission> quarters() {
+    public List<QuarterDto> quarters() {
         Society society = currentUser.society();
         for (Quarter q : Quarter.values()) {
             submissions.findBySocietyIdAndQuarter(society.getId(), q)
                     .orElseGet(() -> submissions.save(new QuarterSubmission(society, q)));
         }
-        return submissions.findBySocietyIdOrderByQuarter(society.getId());
+        return submissions.findBySocietyIdOrderByQuarter(society.getId()).stream().map(QuarterDto::of).toList();
     }
 
     @PostMapping("/quarters/{quarter}/submit")
-    public QuarterSubmission submit(@PathVariable Quarter quarter, @Valid @RequestBody SubmitRequest req) {
+    public QuarterDto submit(@PathVariable Quarter quarter, @Valid @RequestBody SubmitRequest req) {
         Society society = currentUser.society();
+        storage.assertOwned(List.of(req.fileKey()), society.getId());
         QuarterSubmission s = submissions.findBySocietyIdAndQuarter(society.getId(), quarter)
                 .orElseGet(() -> new QuarterSubmission(society, quarter));
         if (s.getStatus() == Status.APPROVED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This quarter is already approved");
         }
         s.setFileName(req.fileName());
-        s.setFileUrl(req.fileUrl());
+        s.setFileKey(req.fileKey());
         s.setUploadedAt(LocalDateTime.now());
         s.setStatus(Status.PENDING);
         s.setReviewerName(null);
         s.setReviewedAt(null);
         s.setComment(null);
-        return submissions.save(s);
+        return QuarterDto.of(submissions.save(s));
     }
 }

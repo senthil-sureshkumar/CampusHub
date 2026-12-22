@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { useFacultyDataStore } from "@/store/facultyDataStore";
 import { mockSocieties } from "@/mock/societies";
@@ -23,13 +23,17 @@ export default function VisionMission() {
   const [isDirty, setIsDirty] = useState(false);
   const [hasPreviewed, setHasPreviewed] = useState(false);
 
-  // Re-sync local state when societyId changes or store updates externally
-  useEffect(() => {
+  // Re-sync the form when the society changes or the stored text changes elsewhere
+  // (adjusting state while rendering, as React recommends, instead of in an effect).
+  const syncKey = `${societyId}|${stored.vision}|${stored.mission}`;
+  const [seenKey, setSeenKey] = useState(syncKey);
+  if (seenKey !== syncKey) {
+    setSeenKey(syncKey);
     setVision(stored.vision ?? "");
     setMission(stored.mission ?? "");
     setIsDirty(false);
     setMode("preview");
-  }, [societyId, stored.vision, stored.mission]);
+  }
 
   const handleSave = () => {
     if (!vision.trim() || !mission.trim()) {

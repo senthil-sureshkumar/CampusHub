@@ -56,9 +56,8 @@ function useCountUp(target: number, duration = 1400, startDelay = 0, shouldStart
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!shouldStart) return;
-    let timeout: ReturnType<typeof setTimeout>;
     let raf: number;
-    timeout = setTimeout(() => {
+    const timeout = setTimeout(() => {
       const start = performance.now();
       const step = (now: number) => {
         const elapsed = now - start;

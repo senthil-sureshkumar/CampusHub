@@ -138,7 +138,7 @@ async function extractRawText(file: File, mode: "student" | "faculty" | "scope" 
   throw new Error(`Unsupported file type: .${ext}`);
 }
 
-const validateAndParse = async (file: File, category: RecordCategory): Promise<{ error: string | null, parsedData?: any[] }> => {
+const validateAndParse = async (file: File, category: RecordCategory): Promise<{ error: string | null, parsedData?: string[][] }> => {
   try {
     let mode: "student" | "faculty" | "scope" | "magic" = "student";
     let colMap: Record<string, string> = STUDENT_COL_MAP;
@@ -223,9 +223,9 @@ const validateAndParse = async (file: File, category: RecordCategory): Promise<{
     if (structuredRows.length < 2) throw new Error(errorMsg);
 
     return { error: null, parsedData: structuredRows };
-  } catch (err: any) {
+  } catch (err) {
     console.error("File parsing error", err);
-    return { error: err.message || `Could not parse the file to validate columns.` };
+    return { error: (err instanceof Error && err.message) || `Could not parse the file to validate columns.` };
   }
 };
 

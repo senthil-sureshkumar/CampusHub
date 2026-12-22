@@ -48,8 +48,8 @@ export default function Reports() {
 
     return baseList.map((s) => {
       // Partition into Complete (18), Partial (19), and Not Submitted (7)
-      let status: "Complete" | "Partial" | "Not Submitted" = "Not Submitted";
-      let submissions = { Q1: false, Q2: false, Q3: false, Q4: false };
+      const status: "Complete" | "Partial" | "Not Submitted" = "Not Submitted";
+      const submissions = { Q1: false, Q2: false, Q3: false, Q4: false };
 
       return {
         id: s.id,

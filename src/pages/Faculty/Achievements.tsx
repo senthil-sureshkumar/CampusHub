@@ -140,7 +140,7 @@ export default function Achievements() {
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Achievement Type <span className="text-red-500">*</span></label>
-            <select value={type} onChange={(e) => setType(e.target.value as any)} className="w-full h-10 px-3 py-2 border rounded-md text-sm bg-background outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+            <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className="w-full h-10 px-3 py-2 border rounded-md text-sm bg-background outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
               <option value="" disabled hidden>Select achievement type</option>
               <option value="Professional Achievement">Professional Achievement</option>
               <option value="Student Achievement">Student Achievement</option>
@@ -149,7 +149,7 @@ export default function Achievements() {
           
           <div>
             <label className="block text-sm font-medium mb-1">Currency <span className="text-red-500">*</span></label>
-            <select value={currency} onChange={(e) => setCurrency(e.target.value as any)} className="w-full h-10 px-3 py-2 border rounded-md text-sm bg-background outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+            <select value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)} className="w-full h-10 px-3 py-2 border rounded-md text-sm bg-background outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
               <option value="$ USD">$ USD</option>
               <option value="₹ INR">₹ INR</option>
             </select>
@@ -222,7 +222,7 @@ export default function Achievements() {
                     </td>
                     <td className="px-4 py-3">
                       {editingId === a.id ? (
-                        <select value={editValues.type} onChange={(e) => setEditValues({ ...editValues, type: e.target.value as any })} className="w-full h-8 px-2 border rounded text-xs bg-background outline-none">
+                        <select value={editValues.type} onChange={(e) => setEditValues({ ...editValues, type: e.target.value as Achievement["type"] })} className="w-full h-8 px-2 border rounded text-xs bg-background outline-none">
                           <option value="Professional Achievement">Professional Achievement</option>
                           <option value="Student Achievement">Student Achievement</option>
                         </select>

@@ -24,6 +24,7 @@ import Magic from "./pages/Faculty/Magic";
 import Activities from "./pages/Faculty/Activities";
 import DevelopmentActivities from "./pages/Faculty/DevelopmentActivities";
 import Reports from "./pages/Faculty/Reports";
+import Quarterly from "./pages/Faculty/Quarterly";
 import Meetings from "./pages/Faculty/Meetings";
 import GrantProposal from "./pages/Faculty/GrantProposal";
 import Achievements from "./pages/Faculty/Achievements";
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="activities" element={<Activities />} />
           <Route path="development-activities" element={<DevelopmentActivities />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="quarterly" element={<Quarterly />} />
           <Route path="meetings" element={<Meetings />} />
           <Route path="proposals" element={<GrantProposal />} />
           <Route path="achievements" element={<Achievements />} />

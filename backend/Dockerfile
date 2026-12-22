@@ -7,7 +7,10 @@ RUN mvn -q -B -DskipTests package
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
-RUN useradd --system --no-create-home appuser
+RUN useradd --system --no-create-home appuser \
+ && mkdir -p /data/uploads && chown appuser /data/uploads
+ENV UPLOAD_DIR=/data/uploads
+VOLUME /data/uploads
 COPY --from=build /app/target/triumph-backend-*.jar app.jar
 USER appuser
 EXPOSE 8080

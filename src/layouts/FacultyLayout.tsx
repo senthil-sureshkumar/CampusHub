@@ -4,7 +4,7 @@ import { useAuthStore } from "@/store/authStore";
 import {
   LayoutDashboard, Users, Zap, Activity, Calendar, FileText, Trophy,
   LogOut, Menu, UserCircle2, TrendingUp, Settings, UserCog, ChevronDown,
-  FileBarChart2, Archive, Lightbulb, X,
+  FileBarChart2, Archive, Lightbulb, X, ClipboardCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +21,7 @@ const navItems = [
   { name: "Society Activities",           path: "/faculty/activities",             icon: Activity },
   { name: "Development Activities",  path: "/faculty/development-activities", icon: TrendingUp },
   { name: "Reports",                      path: "/faculty/reports",                icon: FileBarChart2 },
+  { name: "Quarterly Review",             path: "/faculty/quarterly",              icon: ClipboardCheck },
   { name: "Meeting",                      path: "/faculty/meetings",               icon: Calendar },
   { name: "Grants / Proposal",            path: "/faculty/proposals",              icon: FileText },
   { name: "Achievements",                 path: "/faculty/achievements",           icon: Trophy },

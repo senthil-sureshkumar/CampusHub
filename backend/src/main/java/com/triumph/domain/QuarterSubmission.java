@@ -1,6 +1,5 @@
 package com.triumph.domain;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,7 +23,6 @@ public class QuarterSubmission {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "society_id", nullable = false)
     private Society society;
@@ -39,7 +37,8 @@ public class QuarterSubmission {
 
     private String fileName;
 
-    private String fileUrl;
+    @Column(name = "file_key")
+    private String fileKey;
 
     private LocalDateTime uploadedAt;
 

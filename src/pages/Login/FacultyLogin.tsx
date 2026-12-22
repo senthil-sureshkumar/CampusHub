@@ -69,7 +69,7 @@ export default function FacultyLogin() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleFacultyLogin = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent | any) => {
+  const handleFacultyLogin = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!validate()) return;
     

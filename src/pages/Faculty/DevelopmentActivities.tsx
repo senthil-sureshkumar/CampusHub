@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuthStore } from "@/store/authStore";
-import { useFacultyDataStore } from "@/store/facultyDataStore";
+import { useFacultyDataStore, type DevelopmentActivity } from "@/store/facultyDataStore";
 import { mockSocieties } from "@/mock/societies";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,7 @@ export default function DevelopmentActivities() {
     resetForm();
   };
 
-  const handleEdit = (activity: any) => {
+  const handleEdit = (activity: DevelopmentActivity) => {
     setQuarter(activity.quarter);
     setDurationFrom(activity.durationFrom);
     setDurationTo(activity.durationTo);

@@ -1,7 +1,6 @@
 package com.triumph.domain;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -11,9 +10,8 @@ import java.time.LocalDate;
 @Table(name = "meetings")
 @Getter
 @Setter
-public class Meeting extends SocietyOwned<Meeting> {
+public class Meeting extends SocietyOwned {
 
-    @NotBlank
     @Column(name = "meeting_no")
     private String meetingNo;
 
@@ -30,14 +28,4 @@ public class Meeting extends SocietyOwned<Meeting> {
 
     @Column(columnDefinition = "TEXT")
     private String agenda;
-
-    @Override
-    public void copyFrom(Meeting s) {
-        this.meetingNo = s.meetingNo;
-        this.description = s.description;
-        this.venue = s.venue;
-        this.date = s.date;
-        this.time = s.time;
-        this.agenda = s.agenda;
-    }
 }

@@ -151,7 +151,7 @@ export async function extractDocxRowsRaw(file: File): Promise<string[][]> {
     const result = await mammoth.convertToHtml({ arrayBuffer });
     html = result.value;
   } catch (err) {
-    throw new Error(`Could not read "${file.name}". Please ensure it is a valid Word document.`);
+    throw new Error(`Could not read "${file.name}". Please ensure it is a valid Word document.`, { cause: err });
   }
 
   let allRows: string[][] = [];
@@ -195,7 +195,7 @@ export async function parseMemberFile(
     };
   }
 
-  let allRows: string[][] = [];
+  let allRows: string[][];
   try {
     const arrayBuffer = await file.arrayBuffer();
     allRows = await new Promise<string[][]>((resolve, reject) => {
@@ -214,10 +214,10 @@ export async function parseMemberFile(
       };
       worker.postMessage({ arrayBuffer }, [arrayBuffer]);
     });
-  } catch (err: any) {
+  } catch (err) {
     return {
       valid: false,
-      error: err.message || `Could not read "${file.name}". Please ensure it is a valid Word document.`,
+      error: (err instanceof Error && err.message) || `Could not read "${file.name}". Please ensure it is a valid Word document.`,
     };
   }
 

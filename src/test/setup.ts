@@ -1,0 +1,9 @@
+import "fake-indexeddb/auto"; // the faculty store persists to IndexedDB
+import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});

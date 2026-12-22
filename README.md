@@ -1,5 +1,7 @@
 # CampusHub — College Club & Society Management System
 
+[![CI](https://github.com/senthil-sureshkumar/Campushub/actions/workflows/ci.yml/badge.svg)](https://github.com/senthil-sureshkumar/Campushub/actions/workflows/ci.yml)
+
 CampusHub is a full-stack web app that helps a college manage its student clubs and societies in one place.
 Each club's **faculty coordinator** records activities, meetings, grants and achievements and submits
 quarterly reports. A college **administrator** sees every club at a glance, ranks their performance and
@@ -18,7 +20,8 @@ approves or rejects each quarterly submission.
 
 **Highlights**
 - Role-based access: a faculty account is bound to one club and can never read or change another club's data (enforced on the server, not just hidden in the UI)
-- JWT authentication with BCrypt-hashed passwords
+- JWT authentication with BCrypt-hashed passwords, short-lived (15 min) access tokens and single-use, rotating refresh tokens
+- Proof files (PDF, Word, Excel, images) are uploaded to the server, type-checked by content rather than file name, and readable only by the owning club and the administrator
 - Quarterly review workflow: submit → pending → approved / rejected with comments → resubmit
 - Bulk member import: the browser parses Excel, CSV, PDF and Word files, and the API saves the rows in one validated, all-or-nothing request
 - Responsive UI with a dashboard, ranking table and printable PDF reports
@@ -32,6 +35,10 @@ approves or rejects each quarterly submission.
 | Faculty home | Society activities |
 |---|---|
 | ![Faculty dashboard](public/screenshots/faculty-dashboard.png) | ![Activities](public/screenshots/faculty-activities.png) |
+
+| Faculty quarterly submission |
+|---|
+| ![Faculty quarterly submission](public/screenshots/faculty-quarterly.png) |
 
 | Meetings | Member lists (bulk import) |
 |---|---|
@@ -63,7 +70,7 @@ approves or rejects each quarterly submission.
 | File handling | SheetJS, PapaParse, pdf.js, Mammoth, Tesseract.js, jsPDF |
 | Backend | Java 17, Spring Boot 3, Spring Security (JWT), Spring Data JPA, Flyway, Bean Validation, springdoc (Swagger) |
 | Database | H2 in memory for development, PostgreSQL for production |
-| Tooling | Maven, Docker / docker-compose, JUnit 5 + MockMvc, ESLint |
+| Tooling | Maven, Docker / docker-compose, JUnit 5 + MockMvc, Vitest + Testing Library, ESLint, GitHub Actions |
 | Hosting | Cloudflare Workers (static assets) for the frontend |
 
 ## Getting started
@@ -95,27 +102,38 @@ A faculty account is bound to one club, so there is no club picker on the facult
 ## Tests
 
 ```bash
-cd backend && mvn test     # login, role access, per-club isolation, validation, review flow
-npm run build              # type-check + production build of the frontend
+cd backend && mvn test     # 22 integration tests: auth and refresh tokens, role access, per-club isolation,
+                           # validation, file access control, pagination, quarterly review flow
+npm test                   # 56 frontend tests: API client (token refresh), stores, mappers, file helpers, pages
+npm run lint               # ESLint
+npm run build              # type-check + production build
 ```
+
+GitHub Actions runs lint, tests and builds for both halves on every push (`.github/workflows/ci.yml`).
 
 ## What is connected to the API
 
 | Area | Status |
 |---|---|
-| Login, JWT sessions, change password | API |
-| Vision/mission, SWOC, establishment year | API |
+| Login, JWT access + refresh tokens, logout, change password | API |
+| Vision/mission, SWOC, establishment year (with proof file) | API |
 | Activities, meetings, grants, achievements | API (optimistic UI, rolled back on error) |
+| Minutes of meeting, development activities, records | API |
+| MAGIC and SCOPE teams (with photos) | API |
 | Student and staff member lists, bulk import from a parsed file, clear all | API |
-| Admin members directory and dashboard member counts | API |
-| Admin dashboard stats and club ranking | API |
-| Quarterly review (approve / reject) | API |
-| MOM, development activities, SCOPE/MAGIC teams, records, uploaded proofs | Still stored in the browser only |
+| Proof files (activities, grants, achievements, MOM, records, team photos, quarterly reports) | API, stored on the server |
+| Quarterly reports: faculty submit, admin approve / reject | API |
+| Admin members directory, dashboard stats and club ranking | API |
+| Admin report pages (grants, achievements, establishment years, development activities, member progress) | Not connected yet: these still read the browser-only demo store |
 
 ## Roadmap
 - [x] API for student and staff members (with bulk import)
-- [ ] API for MOM, development activities, teams and records
-- [ ] File uploads to object storage (proofs are not sent to the server yet)
-- [ ] Faculty UI to submit quarterly reports (the endpoint exists)
-- [ ] DTOs, pagination, refresh tokens
-- [ ] CI pipeline and frontend tests
+- [x] API for MOM, development activities, teams and records
+- [x] File uploads (local disk or a mounted volume; swap `FileStorageService` for S3 in production)
+- [x] Faculty UI to submit quarterly reports
+- [x] DTOs, pagination, refresh tokens
+- [x] CI pipeline and frontend tests
+- [ ] Admin read endpoints so the admin report pages use real data instead of the browser demo store
+- [ ] Object storage (S3) backend and cleanup of orphaned uploads
+- [ ] Rate limiting on login
+- [ ] End-to-end browser tests in CI

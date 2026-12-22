@@ -2,12 +2,14 @@ package com.triumph.web;
 
 import com.triumph.domain.Activity;
 import com.triumph.domain.Grant;
+import com.triumph.web.Dtos.QuarterDto;
+import com.triumph.web.Dtos.SocietyDto;
+import com.triumph.web.Dtos.StaffMemberDto;
+import com.triumph.web.Dtos.StudentMemberDto;
 import com.triumph.domain.QuarterSubmission;
 import com.triumph.domain.QuarterSubmission.Quarter;
 import com.triumph.domain.QuarterSubmission.Status;
 import com.triumph.domain.Society;
-import com.triumph.domain.StaffMember;
-import com.triumph.domain.StudentMember;
 import com.triumph.repository.*;
 import com.triumph.security.CurrentUser;
 import jakarta.validation.Valid;
@@ -74,37 +76,39 @@ public class AdminController {
     }
 
     @GetMapping("/societies/{id}")
-    public Society society(@PathVariable Long id) {
-        return societies.findById(id).orElseThrow(() -> notFound());
+    public SocietyDto society(@PathVariable Long id) {
+        return SocietyDto.of(find(id));
     }
 
     /** Student directory across all societies, grouped by society id. */
     @GetMapping("/student-members")
-    public Map<Long, List<StudentMember>> studentDirectory() {
+    public Map<Long, List<StudentMemberDto>> studentDirectory() {
         return students.findAllWithSociety().stream()
-                .collect(Collectors.groupingBy(m -> m.getSociety().getId(), LinkedHashMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(m -> m.getSociety().getId(), LinkedHashMap::new,
+                        Collectors.mapping(StudentMemberDto::of, Collectors.toList())));
     }
 
     /** Staff directory across all societies, grouped by society id. */
     @GetMapping("/staff-members")
-    public Map<Long, List<StaffMember>> staffDirectory() {
+    public Map<Long, List<StaffMemberDto>> staffDirectory() {
         return staff.findAllWithSociety().stream()
-                .collect(Collectors.groupingBy(m -> m.getSociety().getId(), LinkedHashMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(m -> m.getSociety().getId(), LinkedHashMap::new,
+                        Collectors.mapping(StaffMemberDto::of, Collectors.toList())));
     }
 
     @GetMapping("/societies/{id}/quarters")
-    public List<QuarterSubmission> quarters(@PathVariable Long id) {
-        society(id);
-        return submissions.findBySocietyIdOrderByQuarter(id);
+    public List<QuarterDto> quarters(@PathVariable Long id) {
+        find(id);
+        return submissions.findBySocietyIdOrderByQuarter(id).stream().map(QuarterDto::of).toList();
     }
 
     @PostMapping("/societies/{id}/quarters/{quarter}/review")
-    public QuarterSubmission review(@PathVariable Long id, @PathVariable Quarter quarter,
+    public QuarterDto review(@PathVariable Long id, @PathVariable Quarter quarter,
                                     @Valid @RequestBody ReviewRequest req) {
         if (req.status() != Status.APPROVED && req.status() != Status.REJECTED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be APPROVED or REJECTED");
         }
-        society(id);
+        find(id);
         QuarterSubmission s = submissions.findBySocietyIdAndQuarter(id, quarter)
                 .filter(q -> q.getStatus() == Status.PENDING)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
@@ -113,7 +117,7 @@ public class AdminController {
         s.setComment(req.comment());
         s.setReviewerName(currentUser.get().getName());
         s.setReviewedAt(LocalDateTime.now());
-        return submissions.save(s);
+        return QuarterDto.of(submissions.save(s));
     }
 
     private SocietySummary summarize(Society s) {
@@ -129,6 +133,10 @@ public class AdminController {
                 achievements.countBySocietyId(id),
                 students.countBySocietyId(id),
                 staff.countBySocietyId(id));
+    }
+
+    private Society find(Long id) {
+        return societies.findById(id).orElseThrow(AdminController::notFound);
     }
 
     private static ResponseStatusException notFound() {

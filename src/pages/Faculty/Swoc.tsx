@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { useFacultyDataStore } from "@/store/facultyDataStore";
 import { mockSocieties } from "@/mock/societies";
@@ -55,18 +55,20 @@ export default function Swoc() {
   // IMPORTANT: Use primitive string values as deps, NOT the stored.swoc object itself.
   // If getSocietyData() returns a new object reference on every render (common in Zustand),
   // using stored.swoc directly would cause this effect to fire on every render → infinite loop.
-  useEffect(() => {
-    setSwoc({ ...EMPTY_SWOC, ...stored.swoc });
-    setIsDirty(false);
-    setMode("preview");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
+  const syncKey = [
     societyId,
     stored.swoc?.strengths,
     stored.swoc?.weaknesses,
     stored.swoc?.opportunities,
     stored.swoc?.challenges,
-  ]);
+  ].join("|");
+  const [seenKey, setSeenKey] = useState(syncKey);
+  if (seenKey !== syncKey) {
+    setSeenKey(syncKey);
+    setSwoc({ ...EMPTY_SWOC, ...stored.swoc });
+    setIsDirty(false);
+    setMode("preview");
+  }
 
   const handleChange = (key: SwocKey, value: string) => {
     setSwoc(prev => ({ ...prev, [key]: value }));

@@ -20,7 +20,8 @@ import java.util.Map;
  * Member lists add two operations to plain CRUD: importing a whole parsed file in
  * one request, and clearing the list. Both are scoped to the caller's society.
  */
-public abstract class MemberCrudController<T extends SocietyOwned<T>> extends SocietyCrudController<T> {
+public abstract class MemberCrudController<E extends SocietyOwned, D extends EntityDto<E>>
+        extends SocietyCrudController<E, D> {
 
     /** Keeps one request from loading an unbounded number of rows. */
     private static final int MAX_BULK_ROWS = 5000;
@@ -31,7 +32,7 @@ public abstract class MemberCrudController<T extends SocietyOwned<T>> extends So
     @PostMapping("/bulk")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public List<T> bulkCreate(@RequestBody List<T> rows) {
+    public List<D> bulkCreate(@RequestBody List<D> rows) {
         if (rows == null || rows.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No rows supplied");
         }
@@ -40,22 +41,22 @@ public abstract class MemberCrudController<T extends SocietyOwned<T>> extends So
                     "At most " + MAX_BULK_ROWS + " rows per import");
         }
         var society = currentUser.society();
-        List<T> entities = new ArrayList<>(rows.size());
+        List<E> entities = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
-            T row = rows.get(i);
+            D row = rows.get(i);
             if (row == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Row " + (i + 1) + " is empty");
             }
-            for (ConstraintViolation<T> v : validator.validate(row)) {
+            for (ConstraintViolation<D> v : validator.validate(row)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Row " + (i + 1) + ": " + v.getPropertyPath() + " " + v.getMessage());
             }
-            T entity = newEntity();
-            entity.copyFrom(row);
+            E entity = newEntity();
+            row.applyTo(entity);
             entity.setSociety(society);
             entities.add(entity);
         }
-        return repo().saveAll(entities);
+        return repo().saveAll(entities).stream().map(this::toDto).toList();
     }
 
     /** Removes every member of the caller's society. */

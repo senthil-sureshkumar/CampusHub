@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,11 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  // Start from a clean form each time the dialog opens or the profile changes underneath it.
+  const syncKey = open ? `${user?.name}|${user?.photoUrl}` : "closed";
+  const [seenKey, setSeenKey] = useState(syncKey);
+  if (seenKey !== syncKey) {
+    setSeenKey(syncKey);
     if (open) {
       setName(user?.name || "");
       setPhotoUrl(user?.photoUrl || "");
@@ -37,7 +41,7 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
       setShowConfirmPassword(false);
       setError("");
     }
-  }, [open, user]);
+  }
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

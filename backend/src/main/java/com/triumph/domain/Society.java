@@ -45,6 +45,12 @@ public class Society {
     @Column(name = "establishment_year")
     private String establishmentYear;
 
+    @Column(name = "establishment_proof_key")
+    private String establishmentProofKey;
+
+    @Column(name = "establishment_proof_name")
+    private String establishmentProofName;
+
     public Society(String name, String acronym, String logo) {
         this.name = name;
         this.acronym = acronym;

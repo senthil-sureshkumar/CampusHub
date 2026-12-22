@@ -650,7 +650,7 @@ export default function Reports() {
     checkpoint: { societyName: string; answers: Record<string, string> } | null;
   }>({ activity: null, summary: null, checkpoint: null });
 
-  const handleSave = (section: keyof typeof saved, data: any) => {
+  const handleSave = (section: keyof typeof saved, data: (typeof reportData)[keyof typeof reportData]) => {
     setReportData(prev => ({ ...prev, [section]: data }));
     const newSaved = { ...saved, [section]: true };
     setSaved(newSaved);

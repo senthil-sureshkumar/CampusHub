@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, CircleDashed, FileText
 import { mockSocieties } from "@/mock/societies";
 import { toast } from "sonner";
 import { adminApi, ApiError, type QuarterSubmissionDto } from "@/lib/api";
+import { openFile } from "@/lib/files";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 
@@ -33,7 +34,7 @@ export default function SocietyDetail() {
         quarter: q,
         status: (r?.status ?? "NOT_SUBMITTED").toLowerCase() as "approved" | "rejected" | "pending" | "not_submitted",
         fileName: r?.fileName,
-        fileSize: undefined as string | undefined,
+        fileKey: r?.fileKey,
         uploadedAt: r?.uploadedAt,
         reviewerName: r?.reviewerName,
         reviewedAt: r?.reviewedAt,
@@ -81,6 +82,10 @@ export default function SocietyDetail() {
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not reach the server.");
     }
+  };
+
+  const showFile = (key: string | undefined, name: string | undefined, download: boolean) => {
+    if (key) openFile(key, name ?? "report", download).catch(() => toast.error("Could not open the file."));
   };
 
   const handleApprove = (quarter: string) => review(quarter, "APPROVED", comments[quarter] || "");
@@ -211,13 +216,12 @@ export default function SocietyDetail() {
                         <div className="flex-1 overflow-hidden">
                           <p className="text-sm font-medium truncate" title={q.fileName}>{q.fileName}</p>
                           <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                            {q.fileSize} <span className="w-1 h-1 bg-muted-foreground/50 rounded-full" />
                             Uploaded {new Date(q.uploadedAt!).toLocaleDateString()}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 ml-4">
-                          <Button variant="outline" size="sm" className="h-8">View</Button>
-                          <Button variant="outline" size="sm" className="h-8 w-8 p-0"><Download className="w-4 h-4" /></Button>
+                          <Button variant="outline" size="sm" className="h-8" disabled={!q.fileKey} onClick={() => showFile(q.fileKey, q.fileName, false)}>View</Button>
+                          <Button variant="outline" size="sm" className="h-8 w-8 p-0" disabled={!q.fileKey} aria-label="Download" onClick={() => showFile(q.fileKey, q.fileName, true)}><Download className="w-4 h-4" /></Button>
                         </div>
                       </div>
 

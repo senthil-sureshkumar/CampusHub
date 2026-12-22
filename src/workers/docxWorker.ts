@@ -71,7 +71,7 @@ self.onmessage = async (e: MessageEvent) => {
     }
 
     self.postMessage({ success: true, allRows });
-  } catch (err: any) {
-    self.postMessage({ success: false, error: err.message || "Unknown error processing DOCX" });
+  } catch (err) {
+    self.postMessage({ success: false, error: (err instanceof Error && err.message) || "Unknown error processing DOCX" });
   }
 };

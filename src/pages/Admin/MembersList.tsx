@@ -95,7 +95,7 @@ export default function MembersList() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {group.members.map((m: any, idx: number) => (
+                          {(group.members as (StudentMemberDto & StaffMemberDto)[]).map((m, idx) => (
                             <TableRow key={m.id} className="hover:bg-muted/10 transition-colors">
                               <TableCell className="text-[10px] sm:text-sm text-muted-foreground text-center font-medium px-1 sm:px-4 py-2 sm:py-4">{idx + 1}</TableCell>
                               <TableCell className="text-[10px] sm:text-sm font-semibold px-1 sm:px-4 py-2 sm:py-4 whitespace-normal">{activeTab === "students" ? m.studentName : m.staffName}</TableCell>

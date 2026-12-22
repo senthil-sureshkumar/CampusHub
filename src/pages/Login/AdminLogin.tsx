@@ -69,7 +69,7 @@ export default function AdminLogin() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleAdminLogin = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent | any) => {
+  const handleAdminLogin = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!validate()) return;
     
