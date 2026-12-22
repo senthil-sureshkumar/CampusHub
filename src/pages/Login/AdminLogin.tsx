@@ -94,7 +94,7 @@ export default function AdminLogin() {
   };
 
   const handleForgotPassword = () => {
-    toast.info("Password reset instructions have been sent to your registered email address.");
+    toast.info("Administrator passwords are reset by the system owner. Contact them, or change your password from your profile once signed in.");
   };
 
   return (

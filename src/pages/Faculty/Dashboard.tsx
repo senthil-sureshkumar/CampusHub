@@ -161,7 +161,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Page Title */}
-      <div className="flex justify-between items-start">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
         <div className="flex items-center gap-5">
           <SocietyLogo society={{ name: societyName, acronym: societyAcronym }} className="h-16 w-16 sm:h-24 sm:w-24 text-xl sm:text-3xl shadow-sm" />
           <div>
@@ -170,8 +170,8 @@ export default function Dashboard() {
           </div>
         </div>
         {societyData.establishment?.establishmentYear && (
-          <div className="text-right -mt-6">
-            <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1">Establishment Year</p>
+          <div className="sm:text-right sm:-mt-6">
+            <p className="text-xs sm:text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1">Establishment Year</p>
             <div className="inline-flex items-center justify-center px-4 py-1.5 bg-primary/10 text-primary font-bold rounded-full border border-primary/20">
               {societyData.establishment.establishmentYear}
             </div>
@@ -180,9 +180,9 @@ export default function Dashboard() {
       </div>
 
       {/* Main Grid Layout */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
         {/* Left/Main Content Column */}
-        <div className="col-span-2 space-y-2 sm:space-y-6">
+        <div className="sm:col-span-2 space-y-4 sm:space-y-6">
 
           {/* Top Row: Animated Donut KPI Cards */}
           <Card>

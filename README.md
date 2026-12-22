@@ -59,7 +59,17 @@ approves or rejects each quarterly submission.
 |---|---|
 | ![Admin members](public/screenshots/admin-members.png) | ![Sign in](public/screenshots/login-faculty.png) |
 
-<p align="center"><img src="public/screenshots/landing-mobile.png" alt="Mobile layout" width="280"></p>
+### On a phone
+
+The whole app is responsive: the sidebar becomes a menu, cards stack, and the data tables keep their key columns (club, item, status, action) on screen.
+
+| Landing | Faculty sign in | Faculty home | Activities |
+|---|---|---|---|
+| <img src="public/screenshots/mobile-landing.png" alt="Landing page on a phone" width="180"> | <img src="public/screenshots/mobile-login.png" alt="Faculty sign in on a phone" width="180"> | <img src="public/screenshots/mobile-faculty-home.png" alt="Faculty home on a phone" width="180"> | <img src="public/screenshots/mobile-activities.png" alt="Activities on a phone" width="180"> |
+
+| Quarterly review | Admin home | Achievements queue | SCOPE / MAGIC sheets |
+|---|---|---|---|
+| <img src="public/screenshots/mobile-quarterly.png" alt="Quarterly review on a phone" width="180"> | <img src="public/screenshots/mobile-admin-home.png" alt="Admin home on a phone" width="180"> | <img src="public/screenshots/mobile-achievements.png" alt="Achievements queue on a phone" width="180"> | <img src="public/screenshots/mobile-progress.png" alt="Society progress on a phone" width="180"> |
 
 ## Architecture
 

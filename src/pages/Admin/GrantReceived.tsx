@@ -162,10 +162,10 @@ export default function GrantReceived({ hideHeader }: { hideHeader?: boolean }) 
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/30 hover:bg-transparent">
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 min-w-[300px] whitespace-nowrap">Society</TableHead>
+                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 sm:min-w-[300px] whitespace-nowrap">Society</TableHead>
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Grant Title</TableHead>
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Amount</TableHead>
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Received On</TableHead>
+                  <TableHead className="hidden sm:table-cell px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Received On</TableHead>
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Status</TableHead>
                   <TableHead className="text-right px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 whitespace-nowrap">Action</TableHead>
                 </TableRow>
@@ -181,14 +181,14 @@ export default function GrantReceived({ hideHeader }: { hideHeader?: boolean }) 
                   filteredGrants.map((grant) => (
                     <TableRow key={grant.id} className="hover:bg-muted/10 transition-colors">
                       <TableCell className="font-medium text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4">
-                        <div className="flex items-center gap-1 sm:gap-3 w-max">
+                        <div className="flex items-center gap-1 sm:gap-3 sm:w-max">
                           {getSociety(grant.societyId) && (
                             <div className="bg-white border rounded-sm sm:rounded-md p-1 shadow-sm flex-shrink-0">
-                              <SocietyLogo society={getSociety(grant.societyId)!} className="w-10 h-10 sm:w-20 sm:h-20 object-contain" />
+                              <SocietyLogo society={getSociety(grant.societyId)!} className="w-7 h-7 sm:w-20 sm:h-20 object-contain" />
                             </div>
                           )}
                           <div className="shrink-0">
-                            <span className="font-semibold leading-tight whitespace-nowrap">{getSociety(grant.societyId)?.name || 'Unknown'}</span>
+                            <span className="font-semibold leading-tight whitespace-normal sm:whitespace-nowrap max-w-[84px] sm:max-w-none block">{getSociety(grant.societyId)?.name || 'Unknown'}</span>
                           </div>
                         </div>
                       </TableCell>
@@ -196,7 +196,7 @@ export default function GrantReceived({ hideHeader }: { hideHeader?: boolean }) 
                         <div className="whitespace-normal leading-tight">{grant.title}</div>
                       </TableCell>
                       <TableCell className="text-[10px] sm:text-sm font-semibold text-primary px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatCurrency(grant.amount)}</TableCell>
-                      <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(grant.receivedDate)}</TableCell>
+                      <TableCell className="hidden sm:table-cell text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(grant.receivedDate)}</TableCell>
                       <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
                         <div className="flex justify-center">
                           {grant.status === "Pending" && (

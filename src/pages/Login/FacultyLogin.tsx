@@ -94,7 +94,7 @@ export default function FacultyLogin() {
   };
 
   const handleForgotPassword = () => {
-    toast.info("Password reset instructions have been sent to your registered email address.");
+    toast.info("Password resets are handled by your college administrator. Please ask them to reset it for you.");
   };
 
   return (

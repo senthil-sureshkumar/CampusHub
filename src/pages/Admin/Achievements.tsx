@@ -168,10 +168,10 @@ export default function Achievements() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/30 hover:bg-transparent">
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 min-w-[300px] whitespace-nowrap">Society</TableHead>
+                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 sm:min-w-[300px] whitespace-nowrap">Society</TableHead>
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Achievement Title</TableHead>
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Type</TableHead>
-                  <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Submitted</TableHead>
+                  <TableHead className="hidden sm:table-cell px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Type</TableHead>
+                  <TableHead className="hidden sm:table-cell px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center whitespace-nowrap">Submitted</TableHead>
                   <TableHead className="px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 text-center sm:text-left whitespace-nowrap">Status</TableHead>
                   <TableHead className="text-right px-1 sm:px-4 text-[10px] sm:text-sm h-8 sm:h-12 whitespace-nowrap">Action</TableHead>
                 </TableRow>
@@ -187,28 +187,28 @@ export default function Achievements() {
                   filteredAchievements.map((achievement) => (
                     <TableRow key={achievement.id} className="hover:bg-muted/10 transition-colors">
                       <TableCell className="font-medium text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4">
-                        <div className="flex items-center gap-1 sm:gap-3 w-max">
+                        <div className="flex items-center gap-1 sm:gap-3 sm:w-max">
                           {getSociety(achievement.societyId) && (
                             <div className="bg-white border rounded-sm sm:rounded-md p-1 shadow-sm flex-shrink-0">
-                              <SocietyLogo society={getSociety(achievement.societyId)!} className="w-10 h-10 sm:w-20 sm:h-20 object-contain" />
+                              <SocietyLogo society={getSociety(achievement.societyId)!} className="w-7 h-7 sm:w-20 sm:h-20 object-contain" />
                             </div>
                           )}
                           <div className="shrink-0">
-                            <div className="font-semibold leading-tight whitespace-nowrap">{getSociety(achievement.societyId)?.name || 'Unknown'}</div>
+                            <div className="font-semibold leading-tight whitespace-normal sm:whitespace-nowrap max-w-[84px] sm:max-w-none block">{getSociety(achievement.societyId)?.name || 'Unknown'}</div>
                           </div>
                         </div>
                       </TableCell>
                       <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 text-center">
-                        <div className="whitespace-nowrap leading-tight">{achievement.title}</div>
+                        <div className="whitespace-normal sm:whitespace-nowrap max-w-[110px] sm:max-w-none leading-tight">{achievement.title}</div>
                       </TableCell>
-                      <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
+                      <TableCell className="hidden sm:table-cell px-1 sm:px-4 py-2 sm:py-4 text-center">
                         <div className="flex justify-center">
                           <Badge variant="outline" className={`font-medium px-1 sm:px-2.5 py-0 sm:py-0.5 text-[9px] sm:text-xs leading-tight sm:leading-normal border sm:border text-center flex justify-center whitespace-nowrap ${achievement.type === 'Professional' ? 'text-blue-600 bg-blue-50 border-blue-200' : 'text-purple-600 bg-purple-50 border-purple-200'}`}>
                             {achievement.type}
                           </Badge>
                         </div>
                       </TableCell>
-                      <TableCell className="text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(achievement.dateSubmitted)}</TableCell>
+                      <TableCell className="hidden sm:table-cell text-[10px] sm:text-sm px-1 sm:px-4 py-2 sm:py-4 whitespace-nowrap text-center">{formatDate(achievement.dateSubmitted)}</TableCell>
                       <TableCell className="px-1 sm:px-4 py-2 sm:py-4 text-center">
                         <div className="flex justify-center">
                           {achievement.status === "Pending" && (
