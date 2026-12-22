@@ -1,7 +1,9 @@
 import { SocietyLogo } from "@/components/SocietyLogo";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { UserCog, GraduationCap, BookUser } from "lucide-react";
-import { useFacultyDataStore } from "@/store/facultyDataStore";
+import { adminApi } from "@/lib/api";
+import type { StaffMemberDto, StudentMemberDto } from "@/store/apiMappers";
 import { mockSocieties } from "@/mock/societies";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,19 +11,19 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 
 export default function MembersList() {
   const [activeTab, setActiveTab] = useState<"students" | "faculty">("students");
-  const { data } = useFacultyDataStore();
+  const [students, setStudents] = useState<Record<string, StudentMemberDto[]>>({});
+  const [staff, setStaff] = useState<Record<string, StaffMemberDto[]>>({});
+  const [loading, setLoading] = useState(true);
 
-  const groupedStudents = mockSocieties.map(soc => {
-    const socData = data[soc.id];
-    const members = socData?.studentMembers || [];
-    return { society: soc, members };
-  });
+  useEffect(() => {
+    Promise.all([adminApi.studentMembers(), adminApi.staffMembers()])
+      .then(([st, sf]) => { setStudents(st); setStaff(sf); })
+      .catch(() => toast.error("Could not load members from the server."))
+      .finally(() => setLoading(false));
+  }, []);
 
-  const groupedFaculty = mockSocieties.map(soc => {
-    const socData = data[soc.id];
-    const members = socData?.facultyMembers || [];
-    return { society: soc, members };
-  });
+  const groupedStudents = mockSocieties.map(soc => ({ society: soc, members: students[soc.id] ?? [] }));
+  const groupedFaculty = mockSocieties.map(soc => ({ society: soc, members: staff[soc.id] ?? [] }));
 
   const totalStudents = groupedStudents.reduce((acc, group) => acc + group.members.length, 0);
   const totalFaculty = groupedFaculty.reduce((acc, group) => acc + group.members.length, 0);
@@ -48,7 +50,7 @@ export default function MembersList() {
                 {activeTab === "students" ? "Student Members Count:" : "Faculty Members Count:"}
               </span> 
               <span className="text-primary text-2xl">
-                {activeTab === "students" ? totalStudents : totalFaculty}
+                {loading ? "…" : activeTab === "students" ? totalStudents : totalFaculty}
               </span>
             </h2>
           </div>

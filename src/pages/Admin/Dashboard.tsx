@@ -1,6 +1,5 @@
 import { Trophy } from "lucide-react";
 import { SocietyLogo } from "@/components/SocietyLogo";
-import { useFacultyDataStore } from "@/store/facultyDataStore";
 import { getCurrentAcademicYear } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -95,7 +94,6 @@ const DonutCard = ({ label, value, max, color, trackColor, shouldStart, prefix =
 };
 
 export default function Dashboard() {
-  const { data } = useFacultyDataStore(); // member lists are still browser-local
   const [summaries, setSummaries] = useState<SocietySummary[]>([]);
   useEffect(() => {
     adminApi.societies().then(setSummaries).catch(() => toast.error("Could not load dashboard data from the server."));
@@ -113,11 +111,9 @@ export default function Dashboard() {
   let grantApplied = 0;
   let grantReceivedAmount = 0;
 
-  Object.values(data).forEach(soc => {
-    totalFaculty += soc.facultyMembers?.length || 0;
-    totalStudents += soc.studentMembers?.length || 0;
-  });
   summaries.forEach(s => {
+    totalFaculty += s.staffMembers;
+    totalStudents += s.studentMembers;
     eventPlanCount += s.upcomingActivities;
     eventConductedCount += s.completedActivities;
     achievementCount += s.achievements;

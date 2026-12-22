@@ -111,4 +111,100 @@ class ApiIntegrationTest {
                         .content("{\"fileName\":\"q1-v2.pdf\",\"fileUrl\":\"/files/q1-v2.pdf\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
     }
+
+    private static final String TWO_STUDENTS = """
+            [{"studentName":"Asha Rao","studentId":"S001","memberNo":"M1","dept":"CSE","joinDate":"01-06-2026"},
+             {"studentName":"Ravi Kumar","studentId":"S002","memberNo":"M2","dept":"ECE"}]""";
+
+    @Test
+    void studentMembersCanBeBulkImportedListedAndCleared() throws Exception {
+        String sus = faculty("sus");
+
+        mvc.perform(post("/api/faculty/student-members/bulk").header("Authorization", sus)
+                        .contentType(MediaType.APPLICATION_JSON).content(TWO_STUDENTS))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").exists());
+
+        mvc.perform(get("/api/faculty/student-members").header("Authorization", sus))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].studentName").value("Asha Rao"));
+
+        mvc.perform(delete("/api/faculty/student-members").header("Authorization", sus))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(2));
+        mvc.perform(get("/api/faculty/student-members").header("Authorization", sus))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void bulkImportRejectsInvalidRowsAndWritesNothing() throws Exception {
+        String lds = faculty("lds");
+
+        // The second row has no name, so the whole import must fail.
+        mvc.perform(post("/api/faculty/student-members/bulk").header("Authorization", lds)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"studentName\":\"Valid Person\"},{\"studentId\":\"S9\"}]"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/faculty/student-members/bulk").header("Authorization", lds)
+                        .contentType(MediaType.APPLICATION_JSON).content("[]"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/api/faculty/student-members").header("Authorization", lds))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void memberListsAreIsolatedBetweenSocieties() throws Exception {
+        String pmc = faculty("pmc");
+        String swc = faculty("swc");
+
+        String created = mvc.perform(post("/api/faculty/staff-members").header("Authorization", pmc)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"staffName\":\"Dr. Meera Nair\",\"staffId\":\"F100\",\"dept\":\"Mechanical\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+
+        mvc.perform(get("/api/faculty/staff-members").header("Authorization", swc))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put("/api/faculty/staff-members/" + id).header("Authorization", swc)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffName\":\"Hijacked\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/faculty/staff-members/" + id).header("Authorization", swc))
+                .andExpect(status().isNotFound());
+
+        // Clearing another society's list must not touch this one.
+        mvc.perform(delete("/api/faculty/staff-members").header("Authorization", swc))
+                .andExpect(jsonPath("$.deleted").value(0));
+        mvc.perform(get("/api/faculty/staff-members/" + id).header("Authorization", pmc))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.staffName").value("Dr. Meera Nair"));
+    }
+
+    @Test
+    void adminSeesMemberDirectoryAndCounts() throws Exception {
+        String soc = faculty("soc");
+        String admin = login("admin@campushub.local", "Admin@12345");
+        mvc.perform(post("/api/faculty/student-members/bulk").header("Authorization", soc)
+                        .contentType(MediaType.APPLICATION_JSON).content(TWO_STUDENTS))
+                .andExpect(status().isCreated());
+        long societyId = json.readTree(mvc.perform(get("/api/faculty/society").header("Authorization", soc))
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        mvc.perform(get("/api/admin/student-members").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['" + societyId + "'].length()").value(2))
+                .andExpect(jsonPath("$['" + societyId + "'][0].studentName").value("Asha Rao"));
+
+        String summaries = mvc.perform(get("/api/admin/societies").header("Authorization", admin))
+                .andReturn().getResponse().getContentAsString();
+        for (JsonNode s : json.readTree(summaries)) {
+            if (s.get("id").asLong() == societyId) {
+                assertEquals(2, s.get("studentMembers").asLong());
+            }
+        }
+
+        // The directory is admin-only.
+        mvc.perform(get("/api/admin/student-members").header("Authorization", soc))
+                .andExpect(status().isForbidden());
+    }
 }

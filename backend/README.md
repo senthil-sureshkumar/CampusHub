@@ -46,9 +46,11 @@ Send `Authorization: Bearer <token>` from `POST /api/auth/login`.
 |---|---|---|
 | Auth | `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/change-password` | any |
 | Faculty CRUD | `/api/faculty/{activities,meetings,grants,achievements}` — `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` | FACULTY |
+| Members | `/api/faculty/{student-members,staff-members}` — same CRUD as above, plus `POST /bulk` (import up to 5000 validated rows in one transaction; any invalid row rejects the whole import) and `DELETE` (clear the list) | FACULTY |
 | Faculty profile | `GET/PUT /api/faculty/society` (vision, mission, SWOC) | FACULTY |
 | Quarterly | `GET /api/faculty/quarters`, `POST /api/faculty/quarters/{Q1..Q4}/submit` | FACULTY |
-| Admin | `GET /api/admin/stats`, `/societies`, `/societies/{id}`, `/societies/{id}/quarters` | ADMIN |
+| Admin | `GET /api/admin/stats`, `/societies` (includes member counts), `/societies/{id}`, `/societies/{id}/quarters` | ADMIN |
+| Admin directory | `GET /api/admin/student-members`, `/api/admin/staff-members` (grouped by society id) | ADMIN |
 | Review | `POST /api/admin/societies/{id}/quarters/{Q1..Q4}/review` | ADMIN |
 
 ## Design notes
@@ -60,5 +62,5 @@ Send `Authorization: Bearer <token>` from `POST /api/auth/login`.
 ## Known gaps / next steps
 - Entities are returned directly from the CRUD endpoints; introduce DTOs.
 - File upload endpoint (proofs are currently stored as file names only).
-- Student/staff member import, MAGIC/SCOPE teams, MOM, development activities.
+- MAGIC/SCOPE teams, MOM, development activities.
 - Pagination, rate limiting on login, refresh tokens.

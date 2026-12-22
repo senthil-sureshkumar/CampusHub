@@ -20,7 +20,7 @@ approves or rejects each quarterly submission.
 - Role-based access: a faculty account is bound to one club and can never read or change another club's data (enforced on the server, not just hidden in the UI)
 - JWT authentication with BCrypt-hashed passwords
 - Quarterly review workflow: submit → pending → approved / rejected with comments → resubmit
-- Bulk member import from Excel, CSV, PDF and Word files
+- Bulk member import: the browser parses Excel, CSV, PDF and Word files, and the API saves the rows in one validated, all-or-nothing request
 - Responsive UI with a dashboard, ranking table and printable PDF reports
 
 ## Screenshots
@@ -33,9 +33,13 @@ approves or rejects each quarterly submission.
 |---|---|
 | ![Faculty dashboard](public/screenshots/faculty-dashboard.png) | ![Activities](public/screenshots/faculty-activities.png) |
 
-| Meetings | Sign in |
+| Meetings | Member lists (bulk import) |
 |---|---|
-| ![Meetings](public/screenshots/faculty-meetings.png) | ![Sign in](public/screenshots/login-faculty.png) |
+| ![Meetings](public/screenshots/faculty-meetings.png) | ![Members](public/screenshots/faculty-members.png) |
+
+| Admin members directory | Sign in |
+|---|---|
+| ![Admin members](public/screenshots/admin-members.png) | ![Sign in](public/screenshots/login-faculty.png) |
 
 <p align="center"><img src="public/screenshots/landing-mobile.png" alt="Mobile layout" width="280"></p>
 
@@ -102,12 +106,15 @@ npm run build              # type-check + production build of the frontend
 | Login, JWT sessions, change password | API |
 | Vision/mission, SWOC, establishment year | API |
 | Activities, meetings, grants, achievements | API (optimistic UI, rolled back on error) |
+| Student and staff member lists, bulk import from a parsed file, clear all | API |
+| Admin members directory and dashboard member counts | API |
 | Admin dashboard stats and club ranking | API |
 | Quarterly review (approve / reject) | API |
-| Members, MOM, development activities, SCOPE/MAGIC teams, records, uploaded proofs | Still stored in the browser only |
+| MOM, development activities, SCOPE/MAGIC teams, records, uploaded proofs | Still stored in the browser only |
 
 ## Roadmap
-- [ ] API for members (with bulk import), MOM, development activities, teams and records
+- [x] API for student and staff members (with bulk import)
+- [ ] API for MOM, development activities, teams and records
 - [ ] File uploads to object storage (proofs are not sent to the server yet)
 - [ ] Faculty UI to submit quarterly reports (the endpoint exists)
 - [ ] DTOs, pagination, refresh tokens

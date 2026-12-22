@@ -6,6 +6,8 @@ import com.triumph.domain.QuarterSubmission;
 import com.triumph.domain.QuarterSubmission.Quarter;
 import com.triumph.domain.QuarterSubmission.Status;
 import com.triumph.domain.Society;
+import com.triumph.domain.StaffMember;
+import com.triumph.domain.StudentMember;
 import com.triumph.repository.*;
 import com.triumph.security.CurrentUser;
 import jakarta.validation.Valid;
@@ -16,7 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Admin-only endpoints: society overview, dashboard stats and quarterly review. */
 @RestController
@@ -27,7 +32,8 @@ public class AdminController {
 
     public record SocietySummary(Long id, String name, String acronym, long activities, long upcomingActivities,
                                  long completedActivities, long meetings, long grantsApplied, long grantsReceived,
-                                 BigDecimal grantReceivedAmount, long achievements) {}
+                                 BigDecimal grantReceivedAmount, long achievements, long studentMembers,
+                                 long staffMembers) {}
 
     public record Stats(long societies, long activities, long grants, long achievements, long pendingReviews) {}
 
@@ -38,10 +44,13 @@ public class AdminController {
     private final GrantRepository grants;
     private final AchievementRepository achievements;
     private final QuarterSubmissionRepository submissions;
+    private final StudentMemberRepository students;
+    private final StaffMemberRepository staff;
 
     public AdminController(CurrentUser currentUser, SocietyRepository societies, ActivityRepository activities,
                            MeetingRepository meetings, GrantRepository grants,
-                           AchievementRepository achievements, QuarterSubmissionRepository submissions) {
+                           AchievementRepository achievements, QuarterSubmissionRepository submissions,
+                           StudentMemberRepository students, StaffMemberRepository staff) {
         this.currentUser = currentUser;
         this.societies = societies;
         this.activities = activities;
@@ -49,6 +58,8 @@ public class AdminController {
         this.grants = grants;
         this.achievements = achievements;
         this.submissions = submissions;
+        this.students = students;
+        this.staff = staff;
     }
 
     @GetMapping("/stats")
@@ -65,6 +76,20 @@ public class AdminController {
     @GetMapping("/societies/{id}")
     public Society society(@PathVariable Long id) {
         return societies.findById(id).orElseThrow(() -> notFound());
+    }
+
+    /** Student directory across all societies, grouped by society id. */
+    @GetMapping("/student-members")
+    public Map<Long, List<StudentMember>> studentDirectory() {
+        return students.findAllWithSociety().stream()
+                .collect(Collectors.groupingBy(m -> m.getSociety().getId(), LinkedHashMap::new, Collectors.toList()));
+    }
+
+    /** Staff directory across all societies, grouped by society id. */
+    @GetMapping("/staff-members")
+    public Map<Long, List<StaffMember>> staffDirectory() {
+        return staff.findAllWithSociety().stream()
+                .collect(Collectors.groupingBy(m -> m.getSociety().getId(), LinkedHashMap::new, Collectors.toList()));
     }
 
     @GetMapping("/societies/{id}/quarters")
@@ -101,7 +126,9 @@ public class AdminController {
                 grants.countBySocietyIdAndType(id, Grant.Type.APPLIED),
                 grants.countBySocietyIdAndType(id, Grant.Type.RECEIVED),
                 grants.sumAmount(id, Grant.Type.RECEIVED),
-                achievements.countBySocietyId(id));
+                achievements.countBySocietyId(id),
+                students.countBySocietyId(id),
+                staff.countBySocietyId(id));
     }
 
     private static ResponseStatusException notFound() {

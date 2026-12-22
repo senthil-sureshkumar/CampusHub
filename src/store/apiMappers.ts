@@ -1,4 +1,4 @@
-import type { Achievement, Activity, Grant, Meeting } from "./facultyDataStore";
+import type { Achievement, Activity, FacultyMember, Grant, Meeting, StudentMember } from "./facultyDataStore";
 
 /**
  * Converts between the frontend's display-oriented shapes ("Workshop",
@@ -162,3 +162,75 @@ export interface SocietyDto {
   swocChallenges?: string;
   establishmentYear?: string;
 }
+
+// ── Members ────────────────────────────────────────────────────────────────
+
+export interface MemberDto {
+  id: number;
+  college?: string | null;
+  dept?: string | null;
+  memberNo?: string | null;
+  mobileNo?: string | null;
+  joinDate?: string | null;
+  paidDate?: string | null;
+  endDate?: string | null;
+}
+export interface StudentMemberDto extends MemberDto {
+  studentId?: string | null;
+  studentName: string;
+}
+export interface StaffMemberDto extends MemberDto {
+  staffId?: string | null;
+  staffName: string;
+}
+
+// Imported spreadsheets can hold long or non-string cells; keep them inside the column limits.
+const cut = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+
+const memberCommon = (m: Omit<StudentMember, "id" | "sno"> | Omit<FacultyMember, "id" | "sno">) => ({
+  college: cut(m.college, 250),
+  dept: cut(m.dept, 150),
+  memberNo: cut(m.memberNo, 50),
+  mobileNo: cut(m.mobileNo, 30),
+  joinDate: cut(m.joinDate, 20),
+  paidDate: cut(m.paidDate, 20),
+  endDate: cut(m.endDate, 20),
+});
+
+const memberCommonFromApi = (d: MemberDto) => ({
+  college: d.college ?? "",
+  dept: d.dept ?? "",
+  memberNo: d.memberNo ?? "",
+  mobileNo: d.mobileNo ?? "",
+  joinDate: d.joinDate ?? "",
+  paidDate: d.paidDate ?? "",
+  endDate: d.endDate ?? "",
+});
+
+export const studentToApi = (m: Omit<StudentMember, "id" | "sno">) => ({
+  ...memberCommon(m),
+  studentName: cut(m.studentName, 200),
+  studentId: cut(m.studentId, 50),
+});
+
+export const studentFromApi = (d: StudentMemberDto, sno = 0): StudentMember => ({
+  ...memberCommonFromApi(d),
+  id: String(d.id),
+  sno,
+  studentName: d.studentName,
+  studentId: d.studentId ?? "",
+});
+
+export const staffToApi = (m: Omit<FacultyMember, "id" | "sno">) => ({
+  ...memberCommon(m),
+  staffName: cut(m.staffName, 200),
+  staffId: cut(m.staffId, 50),
+});
+
+export const staffFromApi = (d: StaffMemberDto, sno = 0): FacultyMember => ({
+  ...memberCommonFromApi(d),
+  id: String(d.id),
+  sno,
+  staffName: d.staffName,
+  staffId: d.staffId ?? "",
+});

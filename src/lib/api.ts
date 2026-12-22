@@ -1,3 +1,4 @@
+import type { StaffMemberDto, StudentMemberDto } from "@/store/apiMappers";
 import { useAuthStore } from "@/store/authStore";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
@@ -79,6 +80,8 @@ export interface SocietySummary {
   grantsReceived: number;
   grantReceivedAmount: number;
   achievements: number;
+  studentMembers: number;
+  staffMembers: number;
 }
 
 export type QuarterStatus = "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
@@ -95,8 +98,13 @@ export interface QuarterSubmissionDto {
   comment?: string;
 }
 
+/** Member directories come back grouped by society id. */
+export type MemberDirectory<T> = Record<string, T[]>;
+
 export const adminApi = {
   societies: () => api.get<SocietySummary[]>("/api/admin/societies"),
+  studentMembers: () => api.get<MemberDirectory<StudentMemberDto>>("/api/admin/student-members"),
+  staffMembers: () => api.get<MemberDirectory<StaffMemberDto>>("/api/admin/staff-members"),
   quarters: (societyId: string | number) =>
     api.get<QuarterSubmissionDto[]>(`/api/admin/societies/${societyId}/quarters`),
   review: (societyId: string | number, quarter: string, status: "APPROVED" | "REJECTED", comment: string) =>

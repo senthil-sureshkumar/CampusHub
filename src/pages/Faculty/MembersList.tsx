@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { normalizeDate } from "../../utils/dateNormalizer";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useAuthStore } from "@/store/authStore";
+import { mockSocieties } from "@/mock/societies";
 import { useFacultyDataStore, type StudentMember, type FacultyMember as StaffMember } from "@/store/facultyDataStore";
 
 // ── Removed local types to use global store types ──────────────────────────
@@ -624,7 +625,8 @@ function FacultyMembersTab() {
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function MembersList() {
   const [activeTab, setActiveTab] = useState<"students" | "faculty">("students");
-  const societyName = "Your Society";
+  const { user } = useAuthStore();
+  const societyName = mockSocieties.find((s) => s.id === user?.societyId)?.name ?? "Your Society";
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 py-4">

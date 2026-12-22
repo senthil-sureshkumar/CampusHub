@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import {
   achievementFromApi, achievementToApi, activityFromApi, activityToApi, grantFromApi, grantToApi,
-  meetingFromApi, meetingToApi,
+  meetingFromApi, meetingToApi, staffFromApi, staffToApi, studentFromApi, studentToApi,
   type AchievementDto, type ActivityDto, type GrantDto, type MeetingDto, type SocietyDto,
+  type StaffMemberDto, type StudentMemberDto,
 } from "./apiMappers";
 
 const idbStorage: StateStorage = {
@@ -326,7 +327,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 // New rows get a temporary id until the server returns the real one. If a call
 // fails we show a toast and re-load from the server so the UI never drifts.
 
-type ListKey = "activities" | "meetings" | "grants" | "achievements";
+type ListKey = "activities" | "meetings" | "grants" | "achievements" | "studentMembers" | "facultyMembers";
 type Item = { id: string };
 const isServerId = (id: string) => /^\d+$/.test(id);
 const errMsg = (e: unknown) =>
@@ -384,7 +385,32 @@ function listHelpers(set: StoreSet, get: StoreGet) {
     if (isServerId(id)) api.delete(`${path}/${id}`).catch((e) => recover(societyId, e));
   }
 
-  return { create, update, remove };
+  /** Adds many rows at once: shown immediately, then swapped for the server's rows. */
+  function bulkCreate<Dto>(
+    societyId: string, key: ListKey, path: string,
+    locals: Item[], payload: unknown[], fromApi: (d: Dto, sno: number) => Item,
+  ) {
+    const tempIds = new Set(locals.map((l) => l.id));
+    patchList(societyId, key, (l) => [...l, ...locals]);
+    api.post<Dto[]>(`${path}/bulk`, payload)
+      .then((saved) => {
+        patchList(societyId, key, (l) => {
+          const kept = l.filter((i) => !tempIds.has(i.id));
+          return [...kept, ...saved.map((d, i) => fromApi(d, kept.length + i + 1))];
+        });
+      })
+      .catch((e) => {
+        patchList(societyId, key, (l) => l.filter((i) => !tempIds.has(i.id)));
+        toast.error(errMsg(e));
+      });
+  }
+
+  function clear(societyId: string, key: ListKey, path: string) {
+    patchList(societyId, key, () => []);
+    api.delete(path).catch((e) => recover(societyId, e));
+  }
+
+  return { create, update, remove, bulkCreate, clear };
 }
 
 /** Sends the society's profile fields (vision, mission, SWOC, year) to the API. */
@@ -413,7 +439,7 @@ export const useFacultyDataStore = create<FacultyDataState>()(
   // saved Vision & Mission, SWOC, Members, Activities etc. are restored.
   persist(
     (set, get) => {
-      const { create, update, remove } = listHelpers(set as StoreSet, get);
+      const { create, update, remove, bulkCreate, clear } = listHelpers(set as StoreSet, get);
       const renumber = (l: Item[]) => l.map((g, i) => ({ ...g, sno: i + 1 }));
       return {
       data: {},
@@ -436,12 +462,14 @@ export const useFacultyDataStore = create<FacultyDataState>()(
 
 
       hydrate: async (societyId) => {
-        const [soc, acts, meets, grants, achs] = await Promise.all([
+        const [soc, acts, meets, grants, achs, students, staff] = await Promise.all([
           api.get<SocietyDto>("/api/faculty/society"),
           api.get<ActivityDto[]>("/api/faculty/activities"),
           api.get<MeetingDto[]>("/api/faculty/meetings"),
           api.get<GrantDto[]>("/api/faculty/grants"),
           api.get<AchievementDto[]>("/api/faculty/achievements"),
+          api.get<StudentMemberDto[]>("/api/faculty/student-members"),
+          api.get<StaffMemberDto[]>("/api/faculty/staff-members"),
         ]);
         set((state) => {
           const existing = state.data[societyId] ?? defaultSocietyData();
@@ -469,6 +497,8 @@ export const useFacultyDataStore = create<FacultyDataState>()(
                 meetings: merge(meets.map(meetingFromApi), existing.meetings),
                 grants: merge(grants.map(grantFromApi) as Grant[], existing.grants).map((g, i) => ({ ...g, sno: i + 1 })),
                 achievements: merge(achs.map(achievementFromApi) as Achievement[], existing.achievements),
+                studentMembers: students.map((d, i) => studentFromApi(d, i + 1)),
+                facultyMembers: staff.map((d, i) => staffFromApi(d, i + 1)),
               },
             },
           };
@@ -563,119 +593,47 @@ export const useFacultyDataStore = create<FacultyDataState>()(
 
 
 
-      addStudentMember: (societyId, member) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          const sno = existing.studentMembers.length + 1;
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, studentMembers: [...existing.studentMembers, { ...member, id: uid(), sno }] },
-            },
-          };
-        }),
+      addStudentMember: (societyId, member) => {
+        const sno = get().getSocietyData(societyId).studentMembers.length + 1;
+        create(societyId, "studentMembers", "/api/faculty/student-members",
+          { ...member, id: "", sno } as StudentMember, studentToApi(member), (d: StudentMemberDto) => studentFromApi(d, sno));
+      },
 
-      addStudentMembers: (societyId, members) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          let currentSno = existing.studentMembers.length;
-          const newMembers = members.map(m => ({ ...m, id: uid(), sno: ++currentSno }));
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, studentMembers: [...existing.studentMembers, ...newMembers] },
-            },
-          };
-        }),
+      addStudentMembers: (societyId, members) => {
+        let sno = get().getSocietyData(societyId).studentMembers.length;
+        const locals = members.map((m) => ({ ...m, id: `tmp-${uid()}`, sno: ++sno }));
+        bulkCreate(societyId, "studentMembers", "/api/faculty/student-members",
+          locals as StudentMember[], members.map(studentToApi), studentFromApi);
+      },
 
       updateStudentMember: (societyId, id, member) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: {
-                ...existing,
-                studentMembers: existing.studentMembers.map((m) => (m.id === id ? { ...m, ...member } : m)),
-              },
-            },
-          };
-        }),
+        update(societyId, "studentMembers", "/api/faculty/student-members", id, member, studentToApi as (i: never) => unknown),
 
       deleteStudentMember: (societyId, id) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          const filtered = existing.studentMembers.filter((m) => m.id !== id);
-          const renumbered = filtered.map((m, i) => ({ ...m, sno: i + 1 }));
-          return {
-            data: { ...state.data, [societyId]: { ...existing, studentMembers: renumbered } },
-          };
-        }),
+        remove(societyId, "studentMembers", "/api/faculty/student-members", id, renumber),
 
-      clearStudentMembers: (societyId) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: { ...state.data, [societyId]: { ...existing, studentMembers: [] } },
-          };
-        }),
+      clearStudentMembers: (societyId) => clear(societyId, "studentMembers", "/api/faculty/student-members"),
 
-      addFacultyMember: (societyId, member) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          const sno = existing.facultyMembers.length + 1;
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, facultyMembers: [...existing.facultyMembers, { ...member, id: uid(), sno }] },
-            },
-          };
-        }),
+      addFacultyMember: (societyId, member) => {
+        const sno = get().getSocietyData(societyId).facultyMembers.length + 1;
+        create(societyId, "facultyMembers", "/api/faculty/staff-members",
+          { ...member, id: "", sno } as FacultyMember, staffToApi(member), (d: StaffMemberDto) => staffFromApi(d, sno));
+      },
 
-      addFacultyMembers: (societyId, members) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          let currentSno = existing.facultyMembers.length;
-          const newMembers = members.map(m => ({ ...m, id: uid(), sno: ++currentSno }));
-          return {
-            data: {
-              ...state.data,
-              [societyId]: { ...existing, facultyMembers: [...existing.facultyMembers, ...newMembers] },
-            },
-          };
-        }),
+      addFacultyMembers: (societyId, members) => {
+        let sno = get().getSocietyData(societyId).facultyMembers.length;
+        const locals = members.map((m) => ({ ...m, id: `tmp-${uid()}`, sno: ++sno }));
+        bulkCreate(societyId, "facultyMembers", "/api/faculty/staff-members",
+          locals as FacultyMember[], members.map(staffToApi), staffFromApi);
+      },
 
       updateFacultyMember: (societyId, id, member) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: {
-              ...state.data,
-              [societyId]: {
-                ...existing,
-                facultyMembers: existing.facultyMembers.map((m) => (m.id === id ? { ...m, ...member } : m)),
-              },
-            },
-          };
-        }),
+        update(societyId, "facultyMembers", "/api/faculty/staff-members", id, member, staffToApi as (i: never) => unknown),
 
       deleteFacultyMember: (societyId, id) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          const filtered = existing.facultyMembers.filter((m) => m.id !== id);
-          const renumbered = filtered.map((m, i) => ({ ...m, sno: i + 1 }));
-          return {
-            data: { ...state.data, [societyId]: { ...existing, facultyMembers: renumbered } },
-          };
-        }),
+        remove(societyId, "facultyMembers", "/api/faculty/staff-members", id, renumber),
 
-      clearFacultyMembers: (societyId) =>
-        set((state) => {
-          const existing = state.data[societyId] ?? defaultSocietyData();
-          return {
-            data: { ...state.data, [societyId]: { ...existing, facultyMembers: [] } },
-          };
-        }),
+      clearFacultyMembers: (societyId) => clear(societyId, "facultyMembers", "/api/faculty/staff-members"),
 
       addDevActivity: (societyId, activity) =>
         set((state) => {

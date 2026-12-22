@@ -15,4 +15,7 @@ public interface SocietyOwnedRepository<T> extends JpaRepository<T, Long> {
     Optional<T> findByIdAndSocietyId(Long id, Long societyId);
 
     long countBySocietyId(Long societyId);
+
+    /** Removes every row of this society; call inside a transaction. */
+    long deleteBySocietyId(Long societyId);
 }
